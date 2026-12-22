@@ -157,7 +157,7 @@ std::string csv = whynot::to_csv(s, labels);
 - **Reports that keep every count.** JSON is an array of reason objects with a schema version, so duplicate labels lose
   nothing. Labels are validated as UTF-8 and escaped. Output does not depend on the global locale.
 - **CSV too.** `to_csv` gives one row per reason plus the totals, quoted per RFC 4180.
-- **Fast in batches.** `reject_many` counts an array of reasons about 3x faster than a loop of `reject()` on one machine (see below).
+- **Fast in batches.** `reject_many` counts an array of reasons 3x to 20x faster than a loop of `reject()` on small enums, on one machine (see below).
 - **Small.** `(N + 2) * 8` bytes per tracker: N reasons plus accepted and invalid. A two-reason tracker is 32 bytes.
 
 ---
@@ -376,21 +376,41 @@ only part of the x86 functions, so treat it as arm64-only. Real x86 and Linux GC
 
 ### Batches: `reject_many`
 
-When you already hold an array of reasons, `reject_many` counts it into four independent histograms and folds them in,
-which removes the dependency between consecutive increments of the same counter. Same result as a loop of `reject()`,
-including invalid values. [benchmarks/WhynotBulkBenchmark.cpp](benchmarks/WhynotBulkBenchmark.cpp), AppleClang 21,
-Apple M4, `-O3 -std=c++17`, 3-reason `uint8_t` enum, 1M reasons, 31 interleaved rounds, seed 20261222
-([raw output](benchmarks/results/)):
+When you already hold an array of reasons, `reject_many` counts it much faster than a loop of `reject()`, with the same
+result, including invalid values:
 
-| Input | `reject()` loop | `reject_many` | Speedup |
-|---|---|---|---|
-| uniform random reasons | 1.119 ns/element (IQR 0.018) | 0.363 (IQR 0.002) | 3.1x |
-| 90% repeats, long runs | 1.571 (IQR 0.003) | 0.426 (IQR 0.012) | 3.7x |
+- **One-byte enums with up to 8 reasons** (for example `enum class R : std::uint8_t`): counts equal bytes once per
+  reason, which the compiler turns into SIMD. Invalid values are whatever is left over.
+- **Other enums with up to 64 reasons:** four independent histograms, which removes the wait between consecutive
+  increments of the same counter.
+- **Larger enums:** a plain loop.
 
-An exploratory run (not in the repo) on Apple clang and GCC 15 found `reject_many` faster than the loop in all 24
-configurations it tried, from 1.2x to about 4x, with the smallest gain for 32 reasons. Enums with more than 64 reasons
-use a plain loop so the four stack histograms stay small. Batches much smaller than the 1M tested were not measured:
-each call pays a fixed cost to zero and fold the histograms. Only the benchmark above is reproducible from this repo.
+[benchmarks/WhynotBulkBenchmark.cpp](benchmarks/WhynotBulkBenchmark.cpp), Apple M4, `-O3 -std=c++17`, `uint8_t` enums,
+1M reasons, 31 interleaved rounds, seed 20261222, histograms verified equal ([raw output](benchmarks/results/)).
+Median ns/element (IQR at most 0.04):
+
+| Compiler | Enum | Input | `reject()` loop | `reject_many` | Speedup |
+|---|---|---|---|---|---|
+| AppleClang 21 | 3 reasons | uniform | 1.137 | 0.073 | 16x |
+| AppleClang 21 | 3 reasons | 90% repeats | 1.596 | 0.071 | 22x |
+| AppleClang 21 | 8 reasons | uniform | 0.577 | 0.185 | 3.1x |
+| AppleClang 21 | 8 reasons | 90% repeats | 1.552 | 0.184 | 8.4x |
+| GCC 15.2 (arm64) | 3 reasons | uniform | 1.201 | 0.074 | 16x |
+| GCC 15.2 (arm64) | 3 reasons | 90% repeats | 1.598 | 0.070 | 23x |
+| GCC 15.2 (arm64) | 8 reasons | uniform | 0.590 | 0.215 | 2.7x |
+| GCC 15.2 (arm64) | 8 reasons | 90% repeats | 1.518 | 0.213 | 7.1x |
+
+Against a hand-written `std::array` loop (same speed as `reject()` here), `std::unordered_map` and `std::map`, a
+scratch run on the same machine put the previous four-histogram version of `reject_many` at 0.35 to 0.41 ns/element
+against 1.2 to 1.6 for the array loop, 1.9 for `unordered_map` and 1.3 to 4.0 for `std::map`. That comparison script is
+not in the repo.
+
+Caveats: the byte-counting path relies on the compiler auto-vectorizing a simple loop. It was measured on arm64 only
+(NEON); x86 and MSVC are untested, and a compiler that does not vectorize it will be slower than the loop. The
+cutoff of 8 reasons comes from a measurement: at 16 reasons the byte-counting loop was about 8x slower than the
+histograms, so those enums use the histograms. Batches much smaller than 1M were not measured. Memory is unchanged:
+a tracker is still `(N + 2) * 8` bytes, and `reject_many` allocates nothing (at most `4 * (N + 1) * 8` bytes of stack
+for the histogram path).
 
 ### Per-call variants I tried and rejected
 

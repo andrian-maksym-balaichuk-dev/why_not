@@ -1,8 +1,12 @@
-whynot_bulk_bench: seed=20261222 elements=1000000 passes=20 rounds=31, 3-reason uint8_t enum
-workload   variant         median       IQR
-uniform    reject_loop      1.119     0.018  ns/element
-uniform    reject_many      0.363     0.002  ns/element
-runs90     reject_loop      1.571     0.003  ns/element
-runs90     reject_many      0.426     0.012  ns/element
+whynot_bulk_bench: seed=20261222 elements=1000000 passes=20 rounds=31, uint8_t enums
+enum       workload variant         median       IQR
+3 reasons  uniform  reject_loop      1.137     0.014  ns/element
+3 reasons  uniform  reject_many      0.073     0.005  ns/element
+3 reasons  runs90   reject_loop      1.596     0.027  ns/element
+3 reasons  runs90   reject_many      0.071     0.006  ns/element
+8 reasons  uniform  reject_loop      0.577     0.018  ns/element
+8 reasons  uniform  reject_many      0.185     0.013  ns/element
+8 reasons  runs90   reject_loop      1.552     0.037  ns/element
+8 reasons  runs90   reject_many      0.184     0.018  ns/element
 histograms match
 raw samples: benchmarks/results/bulk-macos-m4-appleclang.csv

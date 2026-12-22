@@ -14,11 +14,23 @@
 #include <string>
 #include <vector>
 
-enum class reason : std::uint8_t
+enum class reason3 : std::uint8_t
 {
 	a,
 	b,
 	c,
+	count
+};
+enum class reason8 : std::uint8_t
+{
+	a,
+	b,
+	c,
+	d,
+	e,
+	f,
+	g,
+	h,
 	count
 };
 
@@ -42,25 +54,27 @@ namespace
 	}
 
 	// uniform: independent random reasons. runs: 90% repeat the previous reason (long runs of one counter).
-	std::vector<reason> MakeInput(const bool runs, const std::uint64_t seed)
+	template <class R>
+	std::vector<R> MakeInput(const bool runs, const std::uint64_t seed)
 	{
 		std::mt19937_64 rng(seed);
-		std::vector<reason> out(ElementCount);
-		auto current = reason::a;
+		std::vector<R> out(ElementCount);
+		auto current = R::a;
 		for (auto& value : out)
 		{
 			if (!runs || (rng() % 10) == 0)
 			{
-				current = static_cast<reason>(rng() % 3);
+				current = static_cast<R>(rng() % whynot::reason_count<R>);
 			}
 			value = current;
 		}
 		return out;
 	}
 
-	double Loop(const std::vector<reason>& input, whynot::snapshot<reason>& out)
+	template <class R>
+	double Loop(const std::vector<R>& input, whynot::snapshot<R>& out)
 	{
-		whynot::tracker<reason> t;
+		whynot::tracker<R> t;
 		const auto start = std::chrono::steady_clock::now();
 		for (int p = 0; p < Passes; ++p)
 		{
@@ -72,14 +86,55 @@ namespace
 		return std::chrono::duration<double, std::nano>(stop - start).count();
 	}
 
-	double Many(const std::vector<reason>& input, whynot::snapshot<reason>& out)
+	template <class R>
+	double Many(const std::vector<R>& input, whynot::snapshot<R>& out)
 	{
-		whynot::tracker<reason> t;
+		whynot::tracker<R> t;
 		const auto start = std::chrono::steady_clock::now();
 		for (int p = 0; p < Passes; ++p) { t.reject_many(Escape(input.data()), input.size()); }
 		const auto stop = std::chrono::steady_clock::now();
 		out = t.snapshot();
 		return std::chrono::duration<double, std::nano>(stop - start).count();
+	}
+	template <class R>
+	bool RunEnum(const char* enumName, const std::uint64_t seed, const int rounds, std::mt19937_64& orderRng, std::ofstream& csv)
+	{
+		auto ok = true;
+		for (const auto runs : { false, true })
+		{
+			const auto input = MakeInput<R>(runs, seed);
+			const char* workload = runs ? "runs90" : "uniform";
+			std::array<std::vector<double>, 2> samples;
+			whynot::snapshot<R> a, b;
+			Loop(input, a);
+			Many(input, b); // warm-up
+			for (int round = 0; round < rounds; ++round)
+			{
+				std::array<int, 2> order{ 0, 1 };
+				std::shuffle(order.begin(), order.end(), orderRng);
+				for (const auto v : order)
+				{
+					const auto ns = (v == 0) ? Loop(input, a) : Many(input, b);
+					const auto perElement = ns / (static_cast<double>(ElementCount) * Passes);
+					samples[static_cast<std::size_t>(v)].push_back(perElement);
+					csv << enumName << ',' << workload << ',' << round << ','
+					    << ((v == 0) ? "reject_loop" : "reject_many") << ',' << perElement << '\n';
+				}
+				ok = ok && (a == b);
+			}
+			for (std::size_t v = 0; v < 2; ++v)
+			{
+				auto s = samples[v];
+				std::sort(s.begin(), s.end());
+				const auto q = [&](double f) {
+					return s[static_cast<std::size_t>(f * static_cast<double>(s.size() - 1))];
+				};
+				std::printf(
+				    "%-10s %-8s %-12s %9.3f %9.3f  ns/element\n", enumName, workload,
+				    (v == 0) ? "reject_loop" : "reject_many", q(0.5), q(0.75) - q(0.25));
+			}
+		}
+		return ok;
 	}
 }
 
@@ -105,42 +160,14 @@ int main(int argc, char** argv)
 		}
 	}
 	std::ofstream csv(csvPath);
-	csv << "workload,round,variant,ns_per_element\n";
+	csv << "enum,workload,round,variant,ns_per_element\n";
 	std::mt19937_64 orderRng(seed ^ 0x5A5A5A5Au);
-	auto ok = true;
 	std::printf(
-	    "whynot_bulk_bench: seed=%llu elements=%zu passes=%d rounds=%d, 3-reason uint8_t enum\n",
+	    "whynot_bulk_bench: seed=%llu elements=%zu passes=%d rounds=%d, uint8_t enums\n",
 	    static_cast<unsigned long long>(seed), ElementCount, Passes, rounds);
-	std::printf("%-10s %-12s %9s %9s\n", "workload", "variant", "median", "IQR");
-	for (const auto runs : { false, true })
-	{
-		const auto input = MakeInput(runs, seed);
-		const char* workload = runs ? "runs90" : "uniform";
-		std::array<std::vector<double>, 2> samples;
-		whynot::snapshot<reason> a, b;
-		Loop(input, a);
-		Many(input, b); // warm-up
-		for (int round = 0; round < rounds; ++round)
-		{
-			std::array<int, 2> order{ 0, 1 };
-			std::shuffle(order.begin(), order.end(), orderRng);
-			for (const auto v : order)
-			{
-				const auto ns = (v == 0) ? Loop(input, a) : Many(input, b);
-				const auto perElement = ns / (static_cast<double>(ElementCount) * Passes);
-				samples[static_cast<std::size_t>(v)].push_back(perElement);
-				csv << workload << ',' << round << ',' << ((v == 0) ? "reject_loop" : "reject_many") << ',' << perElement << '\n';
-			}
-			ok = ok && (a == b);
-		}
-		for (std::size_t v = 0; v < 2; ++v)
-		{
-			auto s = samples[v];
-			std::sort(s.begin(), s.end());
-			const auto q = [&](double f) { return s[static_cast<std::size_t>(f * static_cast<double>(s.size() - 1))]; };
-			std::printf("%-10s %-12s %9.3f %9.3f  ns/element\n", workload, (v == 0) ? "reject_loop" : "reject_many", q(0.5), q(0.75) - q(0.25));
-		}
-	}
+	std::printf("%-10s %-8s %-12s %9s %9s\n", "enum", "workload", "variant", "median", "IQR");
+	auto ok = RunEnum<reason3>("3 reasons", seed, rounds, orderRng, csv);
+	ok = RunEnum<reason8>("8 reasons", seed, rounds, orderRng, csv) && ok;
 	std::printf("histograms %s\nraw samples: %s\n", ok ? "match" : "MISMATCH", csvPath.c_str());
 	return ok ? 0 : 1;
 }
