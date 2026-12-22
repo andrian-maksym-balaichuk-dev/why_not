@@ -27,6 +27,12 @@ namespace whynot
 	inline constexpr std::size_t MaxStripedReasons = 64;
 
 	/**
+	 * @brief Largest reason count for which reject_many() on a one-byte enum counts equal bytes (auto-vectorized).
+	 * @note Measured: faster than the stripe histograms up to 8 reasons, much slower at 16.
+	 */
+	inline constexpr std::size_t MaxByteCountedReasons = 8;
+
+	/**
 	 * @brief Enabled tracker: fixed inline storage of (reason_count<R> + 2) uint64 counters.
 	 * @tparam R Reason enum (see is_reason_enum_v).
 	 * @note One owner per tracker: no locks, no atomics, no heap, clocks or streams. Never read a live tracker
@@ -97,20 +103,28 @@ namespace whynot
 		 * @param first Pointer to the first reason; read only during the call and never stored. May be null when
 		 *        count is zero.
 		 * @param count Number of reasons.
-		 * @note Faster than a loop of reject() calls for batches: for enums of up to MaxStripedReasons reasons it
-		 *       counts into four independent histograms, which removes the dependency between consecutive
-		 *       increments of the same counter, then folds them in. That uses 4 * (reason_count + 1) * 8 bytes of
-		 *       stack for the duration of the call.
+		 * @note Faster than a loop of reject() calls for batches. One-byte enums of up to MaxByteCountedReasons
+		 *       reasons count equal bytes per reason, which the compiler vectorizes; invalid values are
+		 *       count minus the valid total. Other enums of up to MaxStripedReasons reasons count into four
+		 *       independent histograms, which removes the dependency between consecutive increments of the same
+		 *       counter, then fold them in (4 * (reason_count + 1) * 8 bytes of stack). Larger enums use a loop.
 		 */
-		constexpr void reject_many(const R* const first, const std::size_t count) noexcept
+		void reject_many(const R* const first, const std::size_t count) noexcept
 		{
-			if constexpr (reason_count<R> > MaxStripedReasons)
+			if constexpr ((sizeof(R) == 1) && (reason_count<R> <= MaxByteCountedReasons))
 			{
-				for (std::size_t i = 0; i < count; ++i) { reject(first[i]); }
+				RejectBytes(first, count);
+			}
+			else if constexpr (reason_count<R> <= MaxStripedReasons)
+			{
+				RejectStriped(first, count);
 			}
 			else
 			{
-				RejectStriped(first, count);
+				for (std::size_t i = 0; i < count; ++i) 
+				{ 
+					reject(first[i]); 
+				}
 			}
 		}
 
@@ -144,6 +158,45 @@ namespace whynot
 
 	private:
 		static constexpr std::size_t StripeCount = 4;
+		static constexpr std::size_t ByteChunk = 255; // largest count an 8-bit accumulator holds exactly
+
+		/**
+		 * @brief Counts a one-byte enum array by comparing every byte with each valid reason value.
+		 * @param first Pointer to the first reason.
+		 * @param count Number of reasons.
+		 * @note Valid reasons are the byte values 0..reason_count-1 for signed and unsigned underlying types alike;
+		 *       negative values are bytes above 127 and never match. Each inner loop sums 8-bit comparisons over at
+		 *       most ByteChunk elements so it vectorizes and cannot overflow. Everything left over is invalid.
+		 */
+		void RejectBytes(const R* const first, const std::size_t count) noexcept
+		{
+			const auto* const bytes = reinterpret_cast<const std::uint8_t*>(first);
+			std::uint64_t validTotal = 0;
+
+			for (std::size_t reason = 0; reason < reason_count<R>; ++reason)
+			{
+				const auto wanted = static_cast<std::uint8_t>(reason);
+				std::uint64_t total = 0;
+
+				for (std::size_t base = 0; base < count; base += ByteChunk)
+				{
+					const auto end = ((count - base) < ByteChunk) ? count : (base + ByteChunk);
+					std::uint8_t matches = 0;
+	
+					for (std::size_t i = base; i < end; ++i)
+					{
+						matches = static_cast<std::uint8_t>(matches + ((bytes[i] == wanted) ? 1U : 0U));
+					}
+
+					total += matches;
+				}
+
+				m_state.m_counts[reason] += total;
+				validTotal += total;
+			}
+
+			m_state.m_invalid += count - validTotal;
+		}
 
 		/**
 		 * @brief Counts first[0..count) into StripeCount independent histograms and folds them into the state.

@@ -21,6 +21,31 @@ enum class signedEnum : std::int8_t
 	b,
 	count
 };
+enum class eight : std::uint8_t
+{
+	a,
+	b,
+	c,
+	d,
+	e,
+	f,
+	g,
+	h,
+	count
+}; // largest enum on the byte-counting path
+enum class nine : std::uint8_t
+{
+	a,
+	b,
+	c,
+	d,
+	e,
+	f,
+	g,
+	h,
+	i,
+	count
+}; // smallest on the striped-histogram path
 enum class big : int
 {
 	count = 100
@@ -53,8 +78,17 @@ namespace
 
 int main()
 {
-	for (std::size_t length = 0; length <= 41; ++length)
+	// Short lengths cover every remainder of the 4-way unroll; the long ones cross the 255-element byte-chunk edges.
+	std::vector<std::size_t> lengths;
+	for (std::size_t length = 0; length <= 41; ++length) { lengths.push_back(length); }
+	for (const std::size_t length : { 254U, 255U, 256U, 509U, 510U, 511U, 765U, 1000U, 4097U })
 	{
+		lengths.push_back(length);
+	}
+	for (const auto length : lengths)
+	{
+		CheckManyMatchesLoop(Pattern<eight, int>(length, 11));
+		CheckManyMatchesLoop(Pattern<nine, int>(length, 12));
 		CheckManyMatchesLoop(Pattern<small, int>(length, 6)); // values 0..5: 3, 4, 5 are invalid
 		CheckManyMatchesLoop(Pattern<big, int>(length, 130));
 	}
