@@ -22,6 +22,11 @@ namespace whynot
 	class tracker;
 
 	/**
+	 * @brief Largest reason count for which reject_many() uses four stack histograms; bigger enums use a plain loop.
+	 */
+	inline constexpr std::size_t MaxStripedReasons = 64;
+
+	/**
 	 * @brief Enabled tracker: fixed inline storage of (reason_count<R> + 2) uint64 counters.
 	 * @tparam R Reason enum (see is_reason_enum_v).
 	 * @note One owner per tracker: no locks, no atomics, no heap, clocks or streams. Never read a live tracker
@@ -63,6 +68,53 @@ namespace whynot
 		}
 
 		/**
+		 * @brief Records n accepted candidates at once; same result as n calls to accept().
+		 * @param n Number of candidates. Zero does nothing.
+		 */
+		constexpr void accept_n(const std::uint64_t n) noexcept
+		{
+			m_state.m_accepted += n;
+		}
+
+		/**
+		 * @brief Records n rejections under one reason; same result as n calls to reject(reason).
+		 * @param reason The rejecting rule. An invalid value adds n to the invalid count.
+		 * @param n Number of rejections. Zero does nothing.
+		 */
+		constexpr void reject_n(const R reason, const std::uint64_t n) noexcept
+		{
+			const auto index = detail::IndexOf(reason);
+			if (index >= m_state.m_counts.size())
+			{
+				m_state.m_invalid += n;
+				return;
+			}
+			m_state.m_counts[index] += n;
+		}
+
+		/**
+		 * @brief Records an array of rejection reasons; same result as calling reject() on each element in order.
+		 * @param first Pointer to the first reason; read only during the call and never stored. May be null when
+		 *        count is zero.
+		 * @param count Number of reasons.
+		 * @note Faster than a loop of reject() calls for batches: for enums of up to MaxStripedReasons reasons it
+		 *       counts into four independent histograms, which removes the dependency between consecutive
+		 *       increments of the same counter, then folds them in. That uses 4 * (reason_count + 1) * 8 bytes of
+		 *       stack for the duration of the call.
+		 */
+		constexpr void reject_many(const R* const first, const std::size_t count) noexcept
+		{
+			if constexpr (reason_count<R> > MaxStripedReasons)
+			{
+				for (std::size_t i = 0; i < count; ++i) { reject(first[i]); }
+			}
+			else
+			{
+				RejectStriped(first, count);
+			}
+		}
+
+		/**
 		 * @return An independent copy of the current counters.
 		 */
 		[[nodiscard]] constexpr snapshot_type snapshot() const noexcept
@@ -91,6 +143,36 @@ namespace whynot
 		}
 
 	private:
+		static constexpr std::size_t StripeCount = 4;
+
+		/**
+		 * @brief Counts first[0..count) into StripeCount independent histograms and folds them into the state.
+		 * @param first Pointer to the first reason.
+		 * @param count Number of reasons.
+		 * @note Slot reason_count<R> of each histogram collects invalid values, because IndexOf maps them there.
+		 */
+		constexpr void RejectStriped(const R* const first, const std::size_t count) noexcept
+		{
+			constexpr auto Slots = reason_count<R> + 1;
+			std::uint64_t histogram[StripeCount][Slots] = {};
+			std::size_t i = 0;
+			for (; (i + StripeCount) <= count; i += StripeCount)
+			{
+				++histogram[0][detail::IndexOf(first[i])];
+				++histogram[1][detail::IndexOf(first[i + 1])];
+				++histogram[2][detail::IndexOf(first[i + 2])];
+				++histogram[3][detail::IndexOf(first[i + 3])];
+			}
+			for (; i < count; ++i) { ++histogram[0][detail::IndexOf(first[i])]; }
+			for (std::size_t slot = 0; slot < reason_count<R>; ++slot)
+			{
+				m_state.m_counts[slot] += histogram[0][slot] + histogram[1][slot] + histogram[2][slot] + histogram[3][slot];
+			}
+			constexpr auto InvalidSlot = reason_count<R>;
+			m_state.m_invalid += histogram[0][InvalidSlot] + histogram[1][InvalidSlot] + histogram[2][InvalidSlot] +
+			    histogram[3][InvalidSlot];
+		}
+
 		snapshot_type m_state{};
 	};
 
@@ -127,6 +209,21 @@ namespace whynot
 		{
 			return {};
 		}
+
+		/**
+		 * @brief Does nothing; the argument is ignored.
+		 */
+		constexpr void accept_n(const std::uint64_t) noexcept {}
+
+		/**
+		 * @brief Does nothing; the arguments are ignored.
+		 */
+		constexpr void reject_n(const R, const std::uint64_t) noexcept {}
+
+		/**
+		 * @brief Does nothing; the arguments are ignored.
+		 */
+		constexpr void reject_many(const R*, const std::size_t) noexcept {}
 
 		/**
 		 * @brief Does nothing.
