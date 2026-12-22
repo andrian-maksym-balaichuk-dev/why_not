@@ -462,6 +462,31 @@ compare and the adds are plain bool-to-integer conversions. The constant-reason 
 `whynot::to_json` (or open a saved `.json` file) and it shows totals, a sorted bar per reason, and a warning when the
 counts do not add up. It makes no network requests and keeps nothing.
 
+### Against Boost.Histogram
+
+One comparison, run once on an Apple M4 with Boost 1.87.0 headers: 1M runtime reasons from an 8-reason enum, 4 passes,
+21 interleaved rounds, median ns per element, counts verified equal. Boost uses a dense `uint64` storage and an
+`axis::integer` with no under/overflow bins, so it does less work than its defaults. Source:
+[benchmarks/compare/BoostHistogramCompare.cpp](benchmarks/compare/BoostHistogramCompare.cpp), output in
+`benchmarks/results/compare-boost-histogram-macos-m4.txt`.
+
+| Variant | AppleClang uniform | AppleClang 90% repeats | GCC 15 uniform | GCC 15 90% repeats |
+|---|---|---|---|---|
+| WhyNot `reject()` loop | 0.521 | 1.537 | 0.550 | 1.572 |
+| WhyNot `buffered_tracker` | 0.342 | 0.325 | 0.931 | 0.937 |
+| WhyNot `reject_many` | 0.058 | 0.057 | 0.057 | 0.057 |
+| Boost `h(x)` loop | 0.499 | 1.537 | 0.648 | 1.571 |
+| Boost `fill(span)` | 0.952 | 1.973 | 1.443 | 2.423 |
+| Plain `array[i]++` | 0.516 | 1.542 | 0.536 | 1.588 |
+
+Reading: per-call `reject()` is level with Boost's per-call fill and a plain array, because all three wait on the
+previous store to the same counter when a reason repeats (about 1.5 ns). The speed difference comes from batching:
+`reject_many` is about 9 to 28 times faster than Boost's loop here, and Boost's own `fill(span)` was slower than its
+loop in this setup. That is one machine, one enum, one Boost configuration and an in-cache input; Boost.Histogram does
+much more (arbitrary axes, weights, floating-point values), so this compares only the "count small integer
+categories" job. Other libraries and x86 are not measured. The claim this supports is narrow: on this job and machine,
+`reject_many` beat Boost.Histogram; "fastest on GitHub" is still not something I can show.
+
 ### Small batches
 
 `reject_many` falls back to a plain `reject()` loop below 16 elements (`MinBatchForBulk`). Before that fallback, 8

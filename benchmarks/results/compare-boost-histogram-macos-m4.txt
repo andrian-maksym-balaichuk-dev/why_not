@@ -1,0 +1,31 @@
+# Apple M4, macOS arm64, Boost 1.87.0 headers (archives.boost.io tarball sha256 f55c340a...c741d), seed random, -O3 -DNDEBUG, C++17
+## clang++
+uniform input, 1M x 4 passes, 21 interleaved rounds, counts verified
+  whynot reject loop           median 0.527  IQR 0.009 ns/element
+  whynot reject_many           median 0.058  IQR 0.003 ns/element
+  whynot buffered              median 0.340  IQR 0.007 ns/element
+  boost histogram h(x) loop    median 0.498  IQR 0.006 ns/element
+  boost histogram fill(span)   median 0.963  IQR 0.010 ns/element
+  plain array ++               median 0.522  IQR 0.006 ns/element
+runs90 input, 1M x 4 passes, 21 interleaved rounds, counts verified
+  whynot reject loop           median 1.592  IQR 0.162 ns/element
+  whynot reject_many           median 0.057  IQR 0.005 ns/element
+  whynot buffered              median 0.329  IQR 0.036 ns/element
+  boost histogram h(x) loop    median 1.573  IQR 0.130 ns/element
+  boost histogram fill(span)   median 2.075  IQR 0.115 ns/element
+  plain array ++               median 1.618  IQR 0.120 ns/element
+## g++-15
+uniform input, 1M x 4 passes, 21 interleaved rounds, counts verified
+  whynot reject loop           median 0.594  IQR 0.060 ns/element
+  whynot reject_many           median 0.064  IQR 0.004 ns/element
+  whynot buffered              median 1.065  IQR 0.254 ns/element
+  boost histogram h(x) loop    median 0.689  IQR 0.106 ns/element
+  boost histogram fill(span)   median 1.637  IQR 0.239 ns/element
+  plain array ++               median 0.585  IQR 0.066 ns/element
+runs90 input, 1M x 4 passes, 21 interleaved rounds, counts verified
+  whynot reject loop           median 1.547  IQR 0.008 ns/element
+  whynot reject_many           median 0.057  IQR 0.000 ns/element
+  whynot buffered              median 0.933  IQR 0.006 ns/element
+  boost histogram h(x) loop    median 1.536  IQR 0.007 ns/element
+  boost histogram fill(span)   median 2.348  IQR 0.020 ns/element
+  plain array ++               median 1.540  IQR 0.006 ns/element
