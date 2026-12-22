@@ -352,6 +352,25 @@ than the IQR of either, so the two are not distinguishable here. A rerun of the 
 numbers. [benchmarks/inspect_asm.sh](benchmarks/inspect_asm.sh) showed the "filter only" and "disabled" loops to be
 identical after normalizing names (27 lines of AArch64, AppleClang only).
 
+### Other compilers (rough, same Apple M4)
+
+The same benchmark and seed, built with Homebrew GCC 15.2 (native arm64 macOS) and with AppleClang for x86_64 run under
+Rosetta. This is **not** real x86 hardware and **not** Linux GCC: Rosetta timings are translated, and Docker was not
+available, so treat these as a correctness check with rough ratios. Checksums and histograms matched in all four runs.
+Medians in ns/candidate (IQR in parentheses):
+
+| Build | filter only | disabled | manual array | WhyNot |
+|---|---|---|---|---|
+| AppleClang x86_64 (Rosetta), C++17 | 2.534 (0.054) | 2.518 (0.050) | 2.527 (0.045) | 2.524 (0.049) |
+| AppleClang x86_64 (Rosetta), C++23 | 2.618 (0.113) | 2.612 (0.073) | 2.566 (0.071) | 2.574 (0.083) |
+| GCC 15 arm64, C++17 (noisy) | 2.508 (0.507) | 2.544 (0.651) | 2.638 (0.282) | 2.618 (0.347) |
+| GCC 15 arm64, C++23 | 2.362 (0.064) | 2.362 (0.083) | 2.508 (0.032) | 2.493 (0.038) |
+
+In every run WhyNot and the manual array are within noise of each other. Under Rosetta the disabled loop is also
+identical to the filter-only loop (13 instructions each, compared by hand). With GCC the compiler used one function for
+both, so they are the same code. The shipped `inspect_asm.sh` is written for AppleClang arm64 symbol names and matched
+only part of the x86 functions, so treat it as arm64-only. Real x86 and Linux GCC results are still missing.
+
 ### What the hot path compiles to
 
 Checked on AppleClang 21 / arm64 at `-O3`, from probe functions (not part of the repo):
@@ -368,7 +387,7 @@ random-reason `reject` calls, the cost is dominated by the load-add-store chain 
 not the branch. Single machine, single compiler: x86 and GCC may differ.
 
 **Limits:** one machine, one compiler, one synthetic distribution, a workload with unpredictable branches. The result does
-not transfer to other loops, data or CPUs. GCC, MSVC and x86 were not measured or inspected.
+not transfer to other loops, data or CPUs. Real x86 hardware, Linux GCC and MSVC were not measured.
 
 ---
 
