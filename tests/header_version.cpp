@@ -1,0 +1,1 @@
+#include <whynot/version.hpp>
