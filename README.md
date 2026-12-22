@@ -394,20 +394,24 @@ interleaved rounds, seed 20261222, histograms verified equal ([raw output](bench
 
 | Enum | Input | AppleClang 21 `reject()` loop | AppleClang `reject_many` | GCC 15.2 loop | GCC 15.2 `reject_many` |
 |---|---|---|---|---|---|
-| u8, 3 reasons | uniform | 1.173 | 0.028 (42x) | 1.226 | 0.030 (41x) |
-| u8, 3 reasons | 90% repeats | 1.689 | 0.029 (58x) | 1.686 | 0.030 (56x) |
-| u8, 8 reasons | uniform | 0.593 | 0.064 (9.3x) | 0.615 | 0.063 (9.8x) |
-| u8, 8 reasons | 90% repeats | 1.533 | 0.060 (26x) | 1.597 | 0.062 (26x) |
-| u8, 16 reasons | uniform | 0.399 | 0.126 (3.2x) | 0.390 | 0.146 (2.7x) |
-| u8, 16 reasons | 90% repeats | 1.510 | 0.123 (12x) | 1.634 | 0.151 (11x) |
-| u16, 8 reasons | uniform | 0.581 | 0.127 (4.6x) | 0.602 | 0.128 (4.7x) |
-| u16, 8 reasons | 90% repeats | 1.676 | 0.128 (13x) | 1.673 | 0.128 (13x) |
-| u32, 4 reasons | uniform | 0.965 | 0.133 (7.3x) | 0.977 | 0.131 (7.5x) |
-| u32, 4 reasons | 90% repeats | 1.658 | 0.129 (13x) | 1.686 | 0.129 (13x) |
+| u8, 3 reasons | uniform | 0.500 | 0.028 (18x) | 0.278 | 0.029 (9.6x) |
+| u8, 3 reasons | 90% repeats | 0.504 | 0.028 (18x) | 0.278 | 0.030 (9.3x) |
+| u8, 8 reasons | uniform | 0.567 | 0.062 (9.1x) | 0.609 | 0.063 (9.7x) |
+| u8, 8 reasons | 90% repeats | 1.502 | 0.061 (25x) | 1.580 | 0.062 (25x) |
+| u8, 16 reasons | uniform | 0.391 | 0.124 (3.2x) | 0.441 | 0.151 (2.9x) |
+| u8, 16 reasons | 90% repeats | 1.474 | 0.122 (12x) | 1.594 | 0.149 (11x) |
+| u16, 8 reasons | uniform | 0.568 | 0.123 (4.6x) | 0.605 | 0.127 (4.8x) |
+| u16, 8 reasons | 90% repeats | 1.551 | 0.123 (13x) | 1.678 | 0.127 (13x) |
+| u32, 4 reasons | uniform | 0.551 | 0.125 (4.4x) | 0.320 | 0.130 (2.5x) |
+| u32, 4 reasons | 90% repeats | 0.550 | 0.125 (4.4x) | 0.315 | 0.127 (2.5x) |
+
+The "loop" columns are a loop of single `reject()` calls, including the compare-all speedup for up to 4 reasons
+(below), so they are faster than the same loop was before that change.
 
 The per-reason cutoffs come from measurements (SIMD loses to the histograms above them: u8 at 32 reasons, u16 at 16, u32 at
-8). Same-machine scratch runs (not in the repo) put a hand-written `std::array` loop level with `reject()`, and
-`std::unordered_map` and `std::map` at 1.3 to 4.0 ns/element, so these are also well ahead of those.
+8). Earlier same-machine scratch runs (not in the repo) put a hand-written `std::array` loop at 1.2 to 1.6 ns/element
+(3 reasons, before `reject()` got faster), and `std::unordered_map` and `std::map` at 1.3 to 4.0, so these are also well
+ahead of those.
 
 Caveats:
 - **Cache:** the 1M-element input (1 to 4 MB) stays in the M4's caches. At 0.03 ns/element the 3-reason case is near
@@ -420,12 +424,33 @@ Caveats:
   `4 * (N + 1) * 8` bytes of stack on the histogram path).
 - `reject_many` is not `constexpr`.
 
+### Single calls: compare-all for up to 4 reasons
+
+With a runtime reason, the indexed increment `++counts[i]` has to wait for the previous store to the same counter
+(about 1.1 to 1.7 ns on the M4, the same as a hand-written array). For enums of up to 4 reasons `reject()` instead adds
+`(index == slot)` to every counter, which has no such wait. A constant reason still folds to a single add. Measured in a
+loop of `reject()` over 1M runtime reasons (`uint8_t`, 3 reasons, median ns/call, loop in
+[benchmarks/WhynotBulkBenchmark.cpp](benchmarks/WhynotBulkBenchmark.cpp)):
+
+| Compiler | Input | before | now |
+|---|---|---|---|
+| AppleClang 21 | uniform | 1.17 | 0.50 |
+| AppleClang 21 | 90% repeats | 1.69 | 0.50 |
+| GCC 15.2 | uniform | 1.23 | 0.28 |
+| GCC 15.2 | 90% repeats | 1.69 | 0.28 |
+
+A scratch sweep (not in the repo) found compare-all faster for 2 to 4 reasons on both compilers, a tie at 5, and slower
+above that for uniform input (clang from 6, GCC at 8), so the cutoff is 4. Along the way a first version was 2.5x
+*slower* under GCC because a ternary and a separate sign test compiled to branches; `IndexOf` is now a single unsigned
+compare and the adds are plain bool-to-integer conversions. The constant-reason filter benchmark above is unchanged
+(WhyNot 2.514 vs manual 2.513 ns/candidate on the final run).
+
 ### Per-call variants I tried and rejected
 
 Eight variants of the single `reject()` call were measured on the real filter and on a rejection-heavy loop, with Apple
 clang and GCC 15, two seeds each (exploratory, not in the repo): forced inline with hot/cold attributes, 2- and 4-way
 striped counters, a branchless overflow slot, 32-bit counters with carry, 64-byte alignment and `__restrict`. None beat
-the current code on both compilers; striping and 32-bit counters were slower, and `__restrict` doubled the time under
+the code at the time on both compilers (before compare-all, above); striping and 32-bit counters were slower, and `__restrict` doubled the time under
 clang on the heavy loop. The branchless overflow slot was 19% faster under GCC on long same-reason runs but neutral
 under clang and on the real filter, so it was not adopted.
 

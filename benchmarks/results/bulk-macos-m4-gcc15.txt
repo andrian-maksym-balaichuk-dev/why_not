@@ -1,24 +1,24 @@
 whynot_bulk_bench: seed=20261222 elements=1000000 passes=20 rounds=31, enums of 1, 2 and 4 bytes
 enum       workload variant         median       IQR
-u8 x 3     uniform  reject_loop      3.071     0.088  ns/element
-u8 x 3     uniform  reject_many      0.029     0.000  ns/element
-u8 x 3     runs90   reject_loop      0.814     0.062  ns/element
-u8 x 3     runs90   reject_many      0.029     0.001  ns/element
-u8 x 8     uniform  reject_loop      0.652     0.039  ns/element
-u8 x 8     uniform  reject_many      0.064     0.004  ns/element
-u8 x 8     runs90   reject_loop      1.652     0.145  ns/element
-u8 x 8     runs90   reject_many      0.061     0.006  ns/element
-u8 x 16    uniform  reject_loop      0.429     0.020  ns/element
-u8 x 16    uniform  reject_many      0.147     0.006  ns/element
-u8 x 16    runs90   reject_loop      1.506     0.023  ns/element
-u8 x 16    runs90   reject_many      0.140     0.006  ns/element
-u16 x 8    uniform  reject_loop      0.593     0.019  ns/element
-u16 x 8    uniform  reject_many      0.125     0.008  ns/element
-u16 x 8    runs90   reject_loop      1.613     0.084  ns/element
-u16 x 8    runs90   reject_many      0.123     0.006  ns/element
-u32 x 4    uniform  reject_loop      3.854     0.244  ns/element
-u32 x 4    uniform  reject_many      0.126     0.007  ns/element
-u32 x 4    runs90   reject_loop      0.975     0.017  ns/element
+u8 x 3     uniform  reject_loop      0.278     0.003  ns/element
+u8 x 3     uniform  reject_many      0.029     0.001  ns/element
+u8 x 3     runs90   reject_loop      0.278     0.012  ns/element
+u8 x 3     runs90   reject_many      0.030     0.003  ns/element
+u8 x 8     uniform  reject_loop      0.609     0.029  ns/element
+u8 x 8     uniform  reject_many      0.063     0.003  ns/element
+u8 x 8     runs90   reject_loop      1.580     0.140  ns/element
+u8 x 8     runs90   reject_many      0.062     0.008  ns/element
+u8 x 16    uniform  reject_loop      0.441     0.013  ns/element
+u8 x 16    uniform  reject_many      0.151     0.005  ns/element
+u8 x 16    runs90   reject_loop      1.594     0.099  ns/element
+u8 x 16    runs90   reject_many      0.149     0.009  ns/element
+u16 x 8    uniform  reject_loop      0.605     0.035  ns/element
+u16 x 8    uniform  reject_many      0.127     0.012  ns/element
+u16 x 8    runs90   reject_loop      1.678     0.047  ns/element
+u16 x 8    runs90   reject_many      0.127     0.005  ns/element
+u32 x 4    uniform  reject_loop      0.320     0.006  ns/element
+u32 x 4    uniform  reject_many      0.130     0.007  ns/element
+u32 x 4    runs90   reject_loop      0.315     0.006  ns/element
 u32 x 4    runs90   reject_many      0.127     0.003  ns/element
 histograms match
 raw samples: benchmarks/results/bulk-macos-m4-gcc15.csv
