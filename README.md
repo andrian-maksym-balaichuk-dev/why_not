@@ -136,6 +136,7 @@ s.evaluated(); s.accepted(); s.rejected(); s.invalid(); s[reason::too_tall];
 constexpr std::array<std::string_view, 2> labels{ "closed", "too_tall" };
 std::string text = whynot::to_text(s, labels);
 std::string json = whynot::to_json(s, labels);
+std::string csv = whynot::to_csv(s, labels);
 ```
 
 ```json
@@ -155,6 +156,7 @@ std::string json = whynot::to_json(s, labels);
 - **Disabled mode.** `tracker<Reason, false>` keeps the API, drops the storage, and yields empty snapshots.
 - **Reports that keep every count.** JSON is an array of reason objects with a schema version, so duplicate labels lose
   nothing. Labels are validated as UTF-8 and escaped. Output does not depend on the global locale.
+- **CSV too.** `to_csv` gives one row per reason plus the totals, quoted per RFC 4180.
 - **Small.** `(N + 2) * 8` bytes per tracker: N reasons plus accepted and invalid. A two-reason tracker is 32 bytes.
 
 ---
@@ -202,7 +204,7 @@ Copy `include/whynot/` into your include path. There is nothing to link.
 
 ```cpp
 #include <whynot/tracker.hpp>  // tracker, snapshot, is_reason_enum_v, reason_count
-#include <whynot/report.hpp>   // to_text, to_json (does not include tracker.hpp)
+#include <whynot/report.hpp>   // to_text, to_json, to_csv (does not include tracker.hpp)
 ```
 
 `tracker.hpp` and `report.hpp` are assembled from small headers that each compile on their own: `reason_enum.hpp`,
@@ -229,16 +231,30 @@ is your responsibility.
 `evaluated()`, `accepted()`, `rejected()`, `invalid()` and `operator[](Reason)`, plus `==` and `!=`. Indexing with an
 invalid value returns zero. `invalid()` is included in `rejected()`.
 
-### `whynot::to_text` and `whynot::to_json`
+### `whynot::to_text`, `whynot::to_json` and `whynot::to_csv`
 
 ```cpp
 std::string to_text(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
 std::string to_json(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
+std::string to_csv(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
 ```
 
 One label per reason, in enum order; a wrong size does not compile. Labels are copied immediately and must be valid
 UTF-8 (`std::invalid_argument` otherwise). Text shares are of rejections with a valid reason, with one decimal and
 `0.0%` for an empty denominator. `invalid` is shown on its own line.
+
+`to_csv` writes RFC 4180 with `\n` line ends: the header `index,label,count`, one row per reason, then the totals as
+rows with an empty index. Labels with a comma, quote, CR or LF are quoted.
+
+```
+index,label,count
+0,closed,0
+1,too_tall,1
+,evaluated,2
+,accepted,1
+,rejected,1
+,invalid,0
+```
 
 ### Counter range
 

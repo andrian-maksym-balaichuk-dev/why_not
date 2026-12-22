@@ -16,6 +16,7 @@ whynot_add_test(contract contract.cpp)
 whynot_add_test(contract_reversed contract_reversed.cpp)
 whynot_add_test(core core.cpp)
 whynot_add_test(report report.cpp)
+whynot_add_test(csv csv.cpp)
 whynot_add_test(workers workers.cpp)
 whynot_add_test(multi_tu tu_main.cpp tu_a.cpp tu_b.cpp)
 

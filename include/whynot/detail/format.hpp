@@ -1,6 +1,6 @@
 /**
  * @file detail/format.hpp
- * @brief Locale-independent number, percent and JSON-string formatting. Internal: not part of the public API.
+ * @brief Locale-independent number, percent and JSON-string and CSV-field formatting. Internal: not part of the public API.
  */
 #pragma once
 
@@ -91,6 +91,31 @@ namespace whynot::detail
 				out += HexDigits[byte >> 4];
 				out += HexDigits[byte & 0x0Fu];
 			}
+		}
+		out += '"';
+	}
+
+	/**
+	 * @brief Appends text as one RFC 4180 CSV field.
+	 * @param out String to append to.
+	 * @param text Valid UTF-8. A field containing a comma, double quote, CR or LF is wrapped in double quotes with
+	 *        embedded quotes doubled; any other field is appended unchanged.
+	 */
+	inline void AppendCsvField(std::string& out, const std::string_view text)
+	{
+		if (text.find_first_of(",\"\r\n") == std::string_view::npos)
+		{
+			out += text;
+			return;
+		}
+		out += '"';
+		for (const auto character : text)
+		{
+			if (character == '"')
+			{
+				out += '"';
+			}
+			out += character;
 		}
 		out += '"';
 	}

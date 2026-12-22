@@ -1,6 +1,6 @@
 /**
  * @file report.hpp
- * @brief Text and JSON reports of a snapshot. Allocates: call it outside the hot loop.
+ * @brief Text, JSON and CSV reports of a snapshot. Allocates: call it outside the hot loop.
  *
  * Does not include tracker.hpp; include both when you count and report.
  */
@@ -112,6 +112,44 @@ namespace whynot
 			out += '}';
 		}
 		out += "]}";
+		return out;
+	}
+
+	/**
+	 * @brief Machine-readable report as RFC 4180 CSV with "\n" line ends: the header "index,label,count", one row per
+	 *        reason in enum order, then the totals as rows with an empty index (evaluated, accepted, rejected,
+	 *        invalid).
+	 * @tparam R Reason enum.
+	 * @tparam E Whether the snapshot is from an enabled tracker; a disabled one reports zeros.
+	 * @param snap Snapshot to report.
+	 * @param labels One label per reason, in enum order (size checked at compile time).
+	 * @return CSV with exact integer counts and zero buckets included. A label containing a comma, double quote, CR
+	 *         or LF is quoted. Duplicate labels keep their own rows.
+	 * @throws std::invalid_argument when a label is not valid UTF-8.
+	 */
+	template <class R, bool E>
+	[[nodiscard]] std::string to_csv(const snapshot<R, E>& snap, const std::array<std::string_view, reason_count<R>>& labels)
+	{
+		detail::RequireUtf8(labels);
+		std::string out = "index,label,count\n";
+		for (std::size_t i = 0; i < labels.size(); ++i)
+		{
+			detail::AppendNumber(out, i);
+			out += ',';
+			detail::AppendCsvField(out, labels[i]);
+			out += ',';
+			detail::AppendNumber(out, snap[static_cast<R>(i)]);
+			out += '\n';
+		}
+		out += ",evaluated,";
+		detail::AppendNumber(out, snap.evaluated());
+		out += "\n,accepted,";
+		detail::AppendNumber(out, snap.accepted());
+		out += "\n,rejected,";
+		detail::AppendNumber(out, snap.rejected());
+		out += "\n,invalid,";
+		detail::AppendNumber(out, snap.invalid());
+		out += '\n';
 		return out;
 	}
 
