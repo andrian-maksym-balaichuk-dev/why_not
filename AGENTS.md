@@ -5,7 +5,7 @@ CMake 3.20+, no dependencies for consumers, Conan 2 for packaging.
 
 ## Layout
 
-- `include/whynot/`: public entry points `tracker.hpp` and `report.hpp`, built from `reason_enum.hpp` (enum rules),
+- `include/whynot/`: public entry points `tracker.hpp` and `report.hpp`, built from `reason_enum.hpp` (enum rules), `buffered_tracker.hpp` (opt-in),
   `snapshot.hpp` (value copies), `version.hpp`, and `detail/` (`utf8.hpp`, `format.hpp`). Each header compiles alone
   (`tests/header_*.cpp`); add a matching file when adding a header.
 - `examples/`: runnable demos; decision logic separate from reporting.
