@@ -1,5 +1,6 @@
 // Opt-in benchmark: reject() in a loop versus reject_many() over the same array of reasons.
 // Usage: whynot_bulk_bench [--seed N] [--rounds N] [--csv FILE]
+#include <whynot/buffered_tracker.hpp>
 #include <whynot/tracker.hpp>
 
 #include <algorithm>
@@ -48,6 +49,7 @@ enum class reason32Wide : std::uint32_t
 
 namespace
 {
+	constexpr const char* kVariantNames[3] = { "reject_loop", "reject_many", "buffered_loop" };
 	constexpr std::size_t ElementCount = 1'000'000;
 	constexpr int Passes = 20;
 
@@ -99,6 +101,21 @@ namespace
 	}
 
 	template <class R>
+	double LoopBuffered(const std::vector<R>& input, whynot::snapshot<R>& out)
+	{
+		whynot::buffered_tracker<R> t;
+		const auto start = std::chrono::steady_clock::now();
+		for (int p = 0; p < Passes; ++p)
+		{
+			const auto* data = Escape(input.data());
+			for (std::size_t i = 0; i < input.size(); ++i) { t.reject(data[i]); }
+		}
+		const auto stop = std::chrono::steady_clock::now();
+		out = t.snapshot();
+		return std::chrono::duration<double, std::nano>(stop - start).count();
+	}
+
+	template <class R>
 	double Many(const std::vector<R>& input, whynot::snapshot<R>& out)
 	{
 		whynot::tracker<R> t;
@@ -116,34 +133,32 @@ namespace
 		{
 			const auto input = MakeInput<R>(runs, seed);
 			const char* workload = runs ? "runs90" : "uniform";
-			std::array<std::vector<double>, 2> samples;
-			whynot::snapshot<R> a, b;
+			std::array<std::vector<double>, 3> samples;
+			whynot::snapshot<R> a, b, c;
 			Loop(input, a);
-			Many(input, b); // warm-up
+			Many(input, b);
+			LoopBuffered(input, c); // warm-up
 			for (int round = 0; round < rounds; ++round)
 			{
-				std::array<int, 2> order{ 0, 1 };
+				std::array<int, 3> order{ 0, 1, 2 };
 				std::shuffle(order.begin(), order.end(), orderRng);
 				for (const auto v : order)
 				{
-					const auto ns = (v == 0) ? Loop(input, a) : Many(input, b);
+					const auto ns = (v == 0) ? Loop(input, a) : ((v == 1) ? Many(input, b) : LoopBuffered(input, c));
 					const auto perElement = ns / (static_cast<double>(ElementCount) * Passes);
 					samples[static_cast<std::size_t>(v)].push_back(perElement);
-					csv << enumName << ',' << workload << ',' << round << ','
-					    << ((v == 0) ? "reject_loop" : "reject_many") << ',' << perElement << '\n';
+					csv << enumName << ',' << workload << ',' << round << ',' << kVariantNames[v] << ',' << perElement << '\n';
 				}
-				ok = ok && (a == b);
+				ok = ok && (a == b) && (a == c);
 			}
-			for (std::size_t v = 0; v < 2; ++v)
+			for (std::size_t v = 0; v < 3; ++v)
 			{
 				auto s = samples[v];
 				std::sort(s.begin(), s.end());
 				const auto q = [&](double f) {
 					return s[static_cast<std::size_t>(f * static_cast<double>(s.size() - 1))];
 				};
-				std::printf(
-				    "%-10s %-8s %-12s %9.3f %9.3f  ns/element\n", enumName, workload,
-				    (v == 0) ? "reject_loop" : "reject_many", q(0.5), q(0.75) - q(0.25));
+				std::printf("%-10s %-8s %-12s %9.3f %9.3f  ns/element\n", enumName, workload, kVariantNames[v], q(0.5), q(0.75) - q(0.25));
 			}
 		}
 		return ok;

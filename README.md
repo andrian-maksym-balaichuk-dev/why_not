@@ -15,6 +15,7 @@ formatting, then turn the counters into a text or JSON report. Header-only C++17
 | Type | Use it when |
 |---|---|
 | `whynot::tracker<Reason>` | You count in a loop and own the tracker on one thread. |
+| `whynot::buffered_tracker<Reason>` | Reasons are only known at run time, the same one often repeats, and you want faster single calls. |
 | `whynot::tracker<Reason, false>` | You want the same code with recording compiled out. |
 | `whynot::snapshot<Reason>` | You hand results to another thread, merge workers, or report. |
 | `whynot::to_text` / `whynot::to_json` | You want a report for people (text) or tools (JSON). |
@@ -444,6 +445,42 @@ above that for uniform input (clang from 6, GCC at 8), so the cutoff is 4. Along
 *slower* under GCC because a ternary and a separate sign test compiled to branches; `IndexOf` is now a single unsigned
 compare and the adds are plain bool-to-integer conversions. The constant-reason filter benchmark above is unchanged
 (WhyNot 2.514 vs manual 2.513 ns/candidate on the final run).
+
+### Faster single calls on bigger enums: `buffered_tracker`
+
+For 5 or more reasons, a single `reject()` still increments one counter in memory and waits on the previous store to the
+same counter: about 1.5 ns when the same reason repeats. `whynot::buffered_tracker<Reason, Capacity = 256>`
+(`<whynot/buffered_tracker.hpp>`) avoids that by storing each rejection in a small buffer and counting the whole buffer
+with `reject_many` when it fills. It is an opt-in type; `tracker` is unchanged.
+
+```cpp
+whynot::buffered_tracker<reason> stats;
+stats.reject(reason::too_tall);    // one byte stored; counted when the buffer fills
+const auto s = stats.snapshot();   // flushes first, so snapshot() is not const
+```
+
+Differences from `tracker`: `snapshot()` is non-const (it flushes), `accept()` is not buffered, and it uses
+`Capacity * sizeof(Reason)` extra bytes (256 bytes for a one-byte enum) plus one `size_t`. Counts are identical to
+`tracker` for any call order (tested against it, including capacities that make the buffer flush on every call).
+
+Median ns per `reject()` call in a loop over 1M runtime reasons, 31 interleaved rounds, same machine and seed as above
+(`reject_loop` = `tracker`, `buffered_loop` = `buffered_tracker`):
+
+| Enum | Input | AppleClang `tracker` | AppleClang buffered | GCC 15 `tracker` | GCC 15 buffered |
+|---|---|---|---|---|---|
+| u8, 8 reasons | 90% repeats | 1.498 | 0.350 | 1.496 | 0.968 |
+| u8, 16 reasons | 90% repeats | 1.453 | 0.410 | 1.452 | 1.034 |
+| u16, 8 reasons | 90% repeats | 1.499 | 0.462 | 1.546 | 1.048 |
+| u8, 8 reasons | uniform | 0.562 | 0.350 | 0.592 | 0.973 |
+| u8, 16 reasons | uniform | 0.390 | 0.411 | 0.416 | 1.036 |
+| u8, 3 reasons | uniform | 0.483 | 0.291 | 0.266 | 0.525 |
+
+Honest reading: on AppleClang it cuts the slow repeating case from about 1.5 ns to 0.35 to 0.46 ns. On GCC 15 it helps
+the repeating case (to about 1.0 ns) but is *slower* than `tracker` on uniform input and on the 3-reason enum, so use
+it only where the repeating case is what you measured. It does not reach 0.0x ns per call: each call still stores a
+byte and bumps a buffer index, and the amortized flush costs about 0.06 to 0.14 ns more. Only `reject_many` on an array
+you already hold reaches 0.03 to 0.15 ns per element. An out-of-line cold flush function was tried and made clang
+slower and GCC no faster.
 
 ### Per-call variants I tried and rejected
 
