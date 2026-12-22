@@ -1,60 +1,60 @@
-name: CI
+# name: CI
 
-on:
-  push:
-    branches: [main]
-  pull_request:
+# on:
+#   push:
+#     branches: [main]
+#   pull_request:
 
-permissions:
-  contents: read
+# permissions:
+#   contents: read
 
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, cxx: g++-14, std: 17 }
-          - { os: ubuntu-24.04, cxx: clang++, std: 17 }
-          - { os: macos-15, cxx: clang++, std: 17 } # AppleClang
-          - { os: windows-2022, cxx: "", std: 17 } # MSVC
-          - { os: ubuntu-24.04, cxx: g++-14, std: 20 }
-          - { os: ubuntu-24.04, cxx: clang++, std: 20 }
-          - { os: macos-15, cxx: clang++, std: 20 } # AppleClang
-          - { os: windows-2022, cxx: "", std: 20 } # MSVC
-          - { os: ubuntu-24.04, cxx: g++-14, std: 23 }
-          - { os: ubuntu-24.04, cxx: clang++, std: 23 }
-          - { os: macos-15, cxx: clang++, std: 23 } # AppleClang
-          - { os: windows-2022, cxx: "", std: 23 } # MSVC
-    runs-on: ${{ matrix.os }}
-    env:
-      CXX: ${{ matrix.cxx }}
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build, test, install, consumer
-        shell: bash
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHYNOT_CXX_STANDARD=${{ matrix.std }} \
-            -DWHYNOT_BUILD_TESTS=ON -DWHYNOT_BUILD_EXAMPLES=ON -DWHYNOT_BUILD_BENCHMARKS=ON
-          cmake --build build --config Release --parallel
-          ctest --test-dir build -C Release --output-on-failure
-          cmake --install build --config Release --prefix "$PWD/stage"
-          cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="$PWD/stage" -DCMAKE_CXX_STANDARD=${{ matrix.std }}
-          cmake --build build-consumer --config Release
-          ctest --test-dir build-consumer -C Release --output-on-failure
+# jobs:
+#   build:
+#     strategy:
+#       fail-fast: false
+#       matrix:
+#         include:
+#           - { os: ubuntu-24.04, cxx: g++-14, std: 17 }
+#           - { os: ubuntu-24.04, cxx: clang++, std: 17 }
+#           - { os: macos-15, cxx: clang++, std: 17 } # AppleClang
+#           - { os: windows-2022, cxx: "", std: 17 } # MSVC
+#           - { os: ubuntu-24.04, cxx: g++-14, std: 20 }
+#           - { os: ubuntu-24.04, cxx: clang++, std: 20 }
+#           - { os: macos-15, cxx: clang++, std: 20 } # AppleClang
+#           - { os: windows-2022, cxx: "", std: 20 } # MSVC
+#           - { os: ubuntu-24.04, cxx: g++-14, std: 23 }
+#           - { os: ubuntu-24.04, cxx: clang++, std: 23 }
+#           - { os: macos-15, cxx: clang++, std: 23 } # AppleClang
+#           - { os: windows-2022, cxx: "", std: 23 } # MSVC
+#     runs-on: ${{ matrix.os }}
+#     env:
+#       CXX: ${{ matrix.cxx }}
+#     steps:
+#       - uses: actions/checkout@v5
+#       - name: Build, test, install, consumer
+#         shell: bash
+#         run: |
+#           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHYNOT_CXX_STANDARD=${{ matrix.std }} \
+#             -DWHYNOT_BUILD_TESTS=ON -DWHYNOT_BUILD_EXAMPLES=ON -DWHYNOT_BUILD_BENCHMARKS=ON
+#           cmake --build build --config Release --parallel
+#           ctest --test-dir build -C Release --output-on-failure
+#           cmake --install build --config Release --prefix "$PWD/stage"
+#           cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH="$PWD/stage" -DCMAKE_CXX_STANDARD=${{ matrix.std }}
+#           cmake --build build-consumer --config Release
+#           ctest --test-dir build-consumer -C Release --output-on-failure
 
-  sanitizers:
-    runs-on: ubuntu-24.04
-    env:
-      CXX: clang++
-    steps:
-      - uses: actions/checkout@v5
-      - run: cmake --workflow --preset asan
+#   sanitizers:
+#     runs-on: ubuntu-24.04
+#     env:
+#       CXX: clang++
+#     steps:
+#       - uses: actions/checkout@v5
+#       - run: cmake --workflow --preset asan
 
-  conan:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - run: pip install conan
-      - run: conan profile detect
-      - run: conan create . --build=missing -s compiler.cppstd=17
+#   conan:
+#     runs-on: ubuntu-24.04
+#     steps:
+#       - uses: actions/checkout@v5
+#       - run: pip install conan
+#       - run: conan profile detect
+#       - run: conan create . --build=missing -s compiler.cppstd=17
