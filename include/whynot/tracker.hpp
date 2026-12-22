@@ -40,6 +40,14 @@ namespace whynot
 	inline constexpr std::size_t MaxCompareAllReasons = 4;
 
 	/**
+	 * @brief Batches shorter than this are counted with a loop of reject() inside reject_many().
+	 * @note Measured on an Apple M4 with 8 one-byte reasons: the fixed cost of the vector kernels made reject_many()
+	 *       slower than the loop for 1 to 8 elements (0.8 to 3.4 ns per element against about 0.55) and faster from 16
+	 *       (0.17 ns per element and falling).
+	 */
+	inline constexpr std::size_t MinBatchForBulk = 16;
+
+	/**
 	 * @brief Largest reason count for which reject_many() on a one-byte enum counts equal bytes (auto-vectorized).
 	 * @note Measured: faster than the stripe histograms up to 8 reasons, much slower at 16.
 	 */
@@ -68,6 +76,22 @@ namespace whynot
 		constexpr void accept() noexcept
 		{
 			++m_state.m_accepted;
+		}
+
+		/**
+		 * @brief Rejects the candidate when a rule's condition holds, so a filter reads
+		 *        `if (t.reject_if(height > limit, reason::too_tall)) { continue; }`.
+		 * @param failed True when the rule rejects the candidate.
+		 * @param reason The rule, recorded only when failed is true.
+		 * @return failed, unchanged.
+		 */
+		constexpr bool reject_if(const bool failed, const R reason) noexcept
+		{
+			if (failed)
+			{
+				reject(reason);
+			}
+			return failed;
 		}
 
 		/**
@@ -129,15 +153,21 @@ namespace whynot
 		 * @param first Pointer to the first reason; read only during the call and never stored. May be null when
 		 *        count is zero.
 		 * @param count Number of reasons.
-		 * @note Faster than a loop of reject() calls for batches. Enums 1, 2 or 4 bytes wide whose reasons fit in 16
-		 *       bytes (u8 up to 16 reasons, u16 up to 8, u32 up to 4) use explicit NEON or SSE2 compares; without a
-		 *       SIMD kernel (or with WHYNOT_NO_SIMD) one-byte enums of up to MaxByteCountedReasons reasons use a
-		 *       loop the compiler may vectorize. Invalid values are the count minus the valid total. Other enums of up to MaxStripedReasons reasons count into four
-		 *       independent histograms, which removes the dependency between consecutive increments of the same
-		 *       counter, then fold them in (4 * (reason_count + 1) * 8 bytes of stack). Larger enums use a loop.
+		 * @note Faster than a loop of reject() calls for batches of MinBatchForBulk or more; shorter ones use that
+		 * loop. Enums 1, 2 or 4 bytes wide whose reasons fit in 16 bytes (u8 up to 16 reasons, u16 up to 8, u32 up to
+		 * 4) use explicit NEON or SSE2 compares; without a SIMD kernel (or with WHYNOT_NO_SIMD) one-byte enums of up to
+		 * MaxByteCountedReasons reasons use a loop the compiler may vectorize. Invalid values are the count minus the
+		 * valid total. Other enums of up to MaxStripedReasons reasons count into four independent histograms, which
+		 * removes the dependency between consecutive increments of the same counter, then fold them in (4 *
+		 * (reason_count + 1) * 8 bytes of stack). Larger enums use a loop.
 		 */
 		void reject_many(const R* const first, const std::size_t count) noexcept
 		{
+			if (count < MinBatchForBulk)
+			{
+				for (std::size_t i = 0; i < count; ++i) { reject(first[i]); }
+				return;
+			}
 			if constexpr (UsesSimd())
 			{
 				RejectSimd(first, count);
@@ -322,6 +352,15 @@ namespace whynot
 		[[nodiscard]] constexpr snapshot_type snapshot() const noexcept
 		{
 			return {};
+		}
+
+		/**
+		 * @param failed True when the rule rejects the candidate.
+		 * @return failed, unchanged; nothing is recorded.
+		 */
+		constexpr bool reject_if(const bool failed, const R) noexcept
+		{
+			return failed;
 		}
 
 		/**

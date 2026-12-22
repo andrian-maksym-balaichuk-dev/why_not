@@ -120,6 +120,26 @@ namespace whynot
 			return !(left == right);
 		}
 
+		/**
+		 * @brief What was counted between two snapshots of the same tracker, for rates per interval. Found by
+		 *        argument-dependent lookup: call `delta(newer, older)`.
+		 * @param newer The later snapshot.
+		 * @param older The earlier snapshot.
+		 * @return Every counter of newer minus the same counter of older, modulo 2^64, so a wrapped counter still gives
+		 *         the right difference. Not meaningful after reset() or when the arguments are swapped.
+		 */
+		[[nodiscard]] friend constexpr snapshot delta(const snapshot& newer, const snapshot& older) noexcept
+		{
+			snapshot out;
+			for (std::size_t i = 0; i < out.m_counts.size(); ++i)
+			{
+				out.m_counts[i] = newer.m_counts[i] - older.m_counts[i];
+			}
+			out.m_accepted = newer.m_accepted - older.m_accepted;
+			out.m_invalid = newer.m_invalid - older.m_invalid;
+			return out;
+		}
+
 	private:
 		/**
 		 * The owning tracker writes the counters directly; nothing else can mutate a snapshot.
@@ -179,6 +199,14 @@ namespace whynot
 		[[nodiscard]] constexpr std::uint64_t operator[](const R) const noexcept
 		{
 			return 0;
+		}
+
+		/**
+		 * @return An empty snapshot.
+		 */
+		[[nodiscard]] friend constexpr snapshot delta(const snapshot&, const snapshot&) noexcept
+		{
+			return {};
 		}
 
 		/**

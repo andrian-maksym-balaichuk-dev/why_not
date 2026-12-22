@@ -44,6 +44,38 @@ int main()
 	CHECK(whynot::top(whynot::tracker<reason>{}.snapshot(), 5).empty());
 	CHECK(whynot::top(whynot::tracker<reason, false>{}.snapshot(), 5).empty());
 
+	// delta: interval counts, wrap-safe.
+	whynot::tracker<reason> u;
+	u.reject(reason::closed);
+	const auto before = u.snapshot();
+	u.reject(reason::closed);
+	u.reject(reason::tiny);
+	u.accept();
+	u.reject(static_cast<reason>(9));
+	const auto d = delta(u.snapshot(), before);
+	CHECK(d[reason::closed] == 1);
+	CHECK(d[reason::tiny] == 1);
+	CHECK(d[reason::too_tall] == 0);
+	CHECK(d.accepted() == 1);
+	CHECK(d.invalid() == 1);
+	CHECK(delta(before, before) == whynot::snapshot<reason>{});
+	whynot::tracker<reason> wrapped;
+	wrapped.reject_n(reason::closed, ~std::uint64_t{ 0 });
+	const auto nearWrap = wrapped.snapshot();
+	wrapped.reject_n(reason::closed, 3);
+	CHECK(delta(wrapped.snapshot(), nearWrap)[reason::closed] == 3);
+	CHECK(delta(whynot::tracker<reason, false>{}.snapshot(), whynot::tracker<reason, false>{}.snapshot()).evaluated() == 0);
+
+	// reject_if: records only when failed and returns the flag.
+	whynot::tracker<reason> r;
+	CHECK(r.reject_if(true, reason::tiny));
+	CHECK(!r.reject_if(false, reason::tiny));
+	CHECK(r.snapshot()[reason::tiny] == 1);
+	CHECK(r.snapshot().rejected() == 1);
+	whynot::tracker<reason, false> off;
+	CHECK(off.reject_if(true, reason::tiny));
+	CHECK(!off.reject_if(false, reason::tiny));
+
 	bool threw = false;
 	try
 	{

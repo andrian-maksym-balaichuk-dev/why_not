@@ -158,6 +158,8 @@ std::string csv = whynot::to_csv(s, labels);
 - **Reports that keep every count.** JSON is an array of reason objects with a schema version, so duplicate labels lose
   nothing. Labels are validated as UTF-8 and escaped. Output does not depend on the global locale.
 - **CSV too.** `to_csv` gives one row per reason plus the totals, quoted per RFC 4180.
+- **Rules read like the filter.** `if (t.reject_if(height > limit, reason::too_tall)) { continue; }` records and
+  returns the flag. `delta(newer, older)` gives the counts between two snapshots, safe across 2^64 wrap.
 - **Prometheus and top-N.** `to_prometheus` writes counters in the text exposition format; `top(snap, n)` returns the
   most frequent reasons.
 - **Fast in batches.** `reject_many` counts an array of reasons from about 3x to over 50x faster than a loop of `reject()` on small enums, using NEON or SSE2 (measured on arm64 only, see below).
@@ -459,6 +461,14 @@ compare and the adds are plain bool-to-integer conversions. The constant-reason 
 [`docs/dashboard.html`](docs/dashboard.html) is a single offline file. Open it in a browser, paste the output of
 `whynot::to_json` (or open a saved `.json` file) and it shows totals, a sorted bar per reason, and a warning when the
 counts do not add up. It makes no network requests and keeps nothing.
+
+### Small batches
+
+`reject_many` falls back to a plain `reject()` loop below 16 elements (`MinBatchForBulk`). Before that fallback, 8
+one-byte reasons on an Apple M4 cost 3.35 / 2.21 / 1.51 / 0.81 ns per element for batches of 1 / 2 / 4 / 8 on AppleClang
+(0.66 to 2.3 on GCC 15 for 1 to 4), against about 0.55 for the loop. After it, batches of 1 to 8 match the loop, and
+16 / 32 / 64 / 256 cost 0.16 / 0.11 / 0.09 / 0.065 (AppleClang) and 0.21 / 0.13 / 0.09 / 0.07 (GCC 15). One scratch
+run per compiler, 15 rounds each, input in cache, 8-reason u8 enum only; not saved under `benchmarks/results/`.
 
 ### Faster single calls on bigger enums: `buffered_tracker`
 
