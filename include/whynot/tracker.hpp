@@ -121,10 +121,7 @@ namespace whynot
 			}
 			else
 			{
-				for (std::size_t i = 0; i < count; ++i) 
-				{ 
-					reject(first[i]); 
-				}
+				for (std::size_t i = 0; i < count; ++i) { reject(first[i]); }
 			}
 		}
 
@@ -182,7 +179,7 @@ namespace whynot
 				{
 					const auto end = ((count - base) < ByteChunk) ? count : (base + ByteChunk);
 					std::uint8_t matches = 0;
-	
+
 					for (std::size_t i = base; i < end; ++i)
 					{
 						matches = static_cast<std::uint8_t>(matches + ((bytes[i] == wanted) ? 1U : 0U));
