@@ -622,3 +622,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). One focused c
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Agent skills
+
+This repository uses [cpp-skills](https://github.com/andrian-maksym-balaichuk-dev/cpp-skills). Coding agents follow the rule in [AGENTS.md](AGENTS.md).
