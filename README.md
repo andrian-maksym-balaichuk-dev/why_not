@@ -2,13 +2,15 @@
   <img src="docs/assets/banner.svg" alt="WhyNot: header-only C++17 rejection counter" width="100%">
 </p>
 
-**Which rule said no?** Count the first failing rule for every candidate in a hot loop, with no allocation, locks or
-formatting, then turn the counters into a text or JSON report. Header-only C++17.
+**One million roads. 370,000 rejected. Which check stopped them?**
+
+WhyNot is a header-only C++17 library that counts the first failed check for each candidate. The hot loop records outcomes without allocating, locking or formatting. Take a snapshot to merge workers or generate text and JSON reports.
+
+In the [synthetic routing example](examples/routing.cpp), switching the order of two checks changes the number attributed to road closures from **130,000 to zero**. Exactly the same roads pass. The histogram tells you which rule fired first, not how many roads would pass if you removed it.
 
 [Quick start](#quick-start) · [Install](#installation) · [API](#api-overview) · [Threads](#threads) · [Benchmark](#benchmark)
 
-> Status: v0.1.0, local only. Tested with AppleClang 21 on macOS arm64 at C++17, C++20 and C++23. The GitHub Actions
-> workflow for GCC, Clang and MSVC is written but has not run yet. Licensed under MIT.
+> **v0.1.0** · [MIT](LICENSE) · Tested locally on Apple silicon with AppleClang 21 under C++17, C++20 and C++23. The [cross-platform workflow](.github/workflows/ci.yml) is currently disabled.
 
 ## Choose a type
 
@@ -590,7 +592,7 @@ tests/            CTest executables; tests/consumer is a clean find_package cons
 benchmarks/       benchmark program, asm inspection script, recorded results
 cmake/            warnings, sanitizers, install rules and package config
 test_package/     Conan consumer
-.github/          CI workflow (written, not yet run)
+.github/          CI workflow draft (disabled)
 ```
 
 ---
