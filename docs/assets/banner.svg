@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="t d">
+  <title id="t">WhyNot</title>
+  <desc id="d">WhyNot, a C++17 first-failure rejection histogram library. A stack of horizontal bars is cut off by a vertical filter line.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1624"/>
+      <stop offset="1" stop-color="#12233d"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#6cb2ff" fill-opacity="0.12"/>
+    </pattern>
+    <clipPath id="panel"><rect width="1200" height="300" rx="20"/></clipPath>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="300" fill="url(#bg)"/>
+    <rect width="1200" height="300" fill="url(#dots)"/>
+    <rect x="0.5" y="0.5" width="1199" height="299" rx="20" fill="none" stroke="#6cb2ff" stroke-opacity="0.18"/>
+  </g>
+  <line x1="64" y1="70" x2="92" y2="70" stroke="#6cb2ff" stroke-width="2"/>
+  <text x="104" y="75" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="3.5" fill="#6cb2ff">REJECTION COUNTING</text>
+  <text x="60" y="170" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="#ffffff">WhyNot</text>
+  <text x="64" y="220" font-family="SF Mono, Menlo, Consolas, monospace" font-size="20" fill="#8aa4c4">C++17 · First-failure histogram</text>
+  <g fill="#5aa9ff">
+    <rect x="800" y="50" width="200" height="22" rx="4" fill="#5aa9ff" opacity="0.95"/>
+    <rect x="800" y="82" width="200" height="22" rx="4" fill="#5aa9ff" opacity="0.8"/>
+    <rect x="800" y="114" width="180" height="22" rx="4" fill="#5aa9ff" opacity="0.65"/>
+    <rect x="800" y="146" width="130" height="22" rx="4" fill="#5aa9ff" opacity="0.5"/>
+    <rect x="800" y="178" width="90" height="22" rx="4" fill="#5aa9ff" opacity="0.4"/>
+    <rect x="800" y="210" width="60" height="22" rx="4" fill="#5aa9ff" opacity="0.3"/>
+    <rect x="800" y="242" width="34" height="8" rx="4" fill="#5aa9ff" opacity="0.22"/>
+  </g>
+  <g opacity="0.18">
+    <rect x="1000" y="50" width="100" height="22" rx="4" fill="#5aa9ff"/>
+    <rect x="1000" y="82" width="40" height="22" rx="4" fill="#5aa9ff"/>
+  </g>
+  <line x1="1000" y1="36" x2="1000" y2="264" stroke="#a9d3ff" stroke-width="2" stroke-dasharray="6 5"/>
+</svg>
