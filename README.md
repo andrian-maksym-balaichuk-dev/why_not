@@ -614,7 +614,7 @@ Dashboards, background threads, plugins, and tracing individual candidates.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). One focused change with a test; run the `debug` and
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). One focused change with a test; run the `debug` and
 `asan` presets first.
 
 ---
@@ -625,4 +625,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Agent skills
 
-This repository uses [cpp-skills](https://github.com/andrian-maksym-balaichuk-dev/cpp-skills). Coding agents follow the rule in [AGENTS.md](AGENTS.md).
+This repository uses [cpp-skills](https://github.com/andrian-maksym-balaichuk-dev/cpp-skills). Coding agents follow the rule in [CLAUDE.md](CLAUDE.md).
