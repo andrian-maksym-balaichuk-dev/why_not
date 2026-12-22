@@ -42,6 +42,8 @@ On macOS, Homebrew LLVM 21 can hang under ASan; use `CXX=/usr/bin/clang++` with 
 - The exported name `whynot::whynot` is the contract with consumers.
 - Do not commit, push or release unless asked.
 
-## Skills (`.claude/skills/`)
+## Skills
 
-`cpp-code`, `code-comments`, `testing`, `git-commit`, `git-branch`, `verify`.
+Shared skills come from the [cpp-skills](https://github.com/andrian-maksym-balaichuk-dev/cpp-skills) plugin, enabled in `.claude/settings.json`.
+
+Before done: `debug`, `asan` and `release` presets and `clang-format --dry-run --Werror` on `*.hpp` and `*.cpp`. Packaging changes: the install and consumer steps from the README, and `conan create . --build=missing`.
