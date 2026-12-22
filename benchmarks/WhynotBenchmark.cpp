@@ -34,6 +34,13 @@ enum class reason : std::uint8_t
 
 namespace
 {
+// Keeps each Filter instantiation a separate function so its assembly can be inspected.
+#if defined(_MSC_VER)
+#define NoInline __declspec(noinline)
+#else
+#define NoInline [[gnu::noinline]]
+#endif
+
 	struct Candidate
 	{
 		std::uint32_t id;
@@ -121,7 +128,7 @@ namespace
 
 	// The filter. Returns a checksum over accepted candidates so the result stays observable.
 	template <class Sink>
-	[[gnu::noinline]] std::uint64_t Filter(const Candidate* data, std::size_t count, Sink& sink)
+	NoInline std::uint64_t Filter(const Candidate* data, std::size_t count, Sink& sink)
 	{
 		std::uint64_t checksum = 0;
 		for (std::size_t i = 0; i < count; ++i)

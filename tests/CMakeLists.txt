@@ -8,6 +8,10 @@ function(whynot_add_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+if(MSVC)
+  add_compile_options(/wd4324) # alloc.cpp: padding from alignas(64) is intended
+endif()
+
 whynot_add_test(contract contract.cpp)
 whynot_add_test(contract_reversed contract_reversed.cpp)
 whynot_add_test(core core.cpp)

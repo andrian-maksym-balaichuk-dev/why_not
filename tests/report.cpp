@@ -97,15 +97,16 @@ int main(int argc, char** argv)
 	std::locale::global(old);
 
 	// Exact JSON, enum order, zero buckets kept.
-	CHECK(
-	    whynot::to_json(empty.snapshot(), labels) ==
-	    R"({"schema_version":1,"evaluated":0,"accepted":0,"rejected":0,"invalid":0,"reasons":[{"index":0,"label":"closed","count":0},{"index":1,"label":"too tall","count":0}]})");
+	const std::string expectedEmptyJson =
+	    R"({"schema_version":1,"evaluated":0,"accepted":0,"rejected":0,"invalid":0,"reasons":[{"index":0,"label":"closed","count":0},{"index":1,"label":"too tall","count":0}]})";
+	CHECK(whynot::to_json(empty.snapshot(), labels) == expectedEmptyJson);
 
 	// Escaping and duplicates: both reasons keep their own object.
 	constexpr std::array<std::string_view, 2> nasty{ "q\"b\\n\n\t\x01\x1f/\xC3\xA9\xF0\x9F\x98\x80"sv,
 		                                             "q\"b\\n\n\t\x01\x1f/\xC3\xA9\xF0\x9F\x98\x80"sv };
 	const auto json = whynot::to_json(s, nasty);
-	CHECK(json.find(R"("label":"q\"b\\n\n\t\u0001\u001f/)") != std::string::npos);
+	const std::string escapedLabel = R"("label":"q\"b\\n\n\t\u0001\u001f/)";
+	CHECK(json.find(escapedLabel) != std::string::npos);
 	CHECK(json.find("\"count\":130000") != std::string::npos && json.find("\"count\":240000") != std::string::npos);
 
 	// Invalid UTF-8 is rejected: truncated, overlong, surrogate, > U+10FFFF, stray continuation.

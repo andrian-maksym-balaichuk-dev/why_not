@@ -1,6 +1,9 @@
 add_executable(whynot_bench WhynotBenchmark.cpp)
 target_link_libraries(whynot_bench PRIVATE whynot::whynot)
 whynot_configure_target(whynot_bench)
+if(MSVC)
+  target_compile_definitions(whynot_bench PRIVATE _CRT_SECURE_NO_WARNINGS) # getenv for the CPU name
+endif()
 # Recorded in the output so a result carries its flags. The benchmark is meant for Release.
 string(STRIP "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE} -std=c++${WHYNOT_CXX_STANDARD}" WHYNOT_BENCH_FLAGS)
 target_compile_definitions(whynot_bench PRIVATE "WHYNOT_BENCH_FLAGS=\"${WHYNOT_BENCH_FLAGS}\"")
