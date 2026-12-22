@@ -1,0 +1,10 @@
+find_package(Threads REQUIRED)
+
+foreach(name routing records threads)
+  add_executable(example_${name} ${name}.cpp)
+  target_link_libraries(example_${name} PRIVATE whynot::whynot Threads::Threads)
+  whynot_configure_target(example_${name})
+  if(WHYNOT_BUILD_TESTS AND BUILD_TESTING)
+    add_test(NAME example_${name} COMMAND example_${name})
+  endif()
+endforeach()
