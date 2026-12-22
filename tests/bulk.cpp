@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <type_traits>
 #include <vector>
 
 enum class small : std::uint8_t
@@ -46,6 +47,47 @@ enum class nine : std::uint8_t
 	i,
 	count
 }; // smallest on the striped-histogram path
+// SIMD boundaries: u8 up to 16 reasons, u16 up to 8, u32 up to 4 use explicit SIMD; one more reason uses histograms.
+enum class u8x16 : std::uint8_t
+{
+	count = 16
+};
+enum class u8x17 : std::uint8_t
+{
+	count = 17
+};
+enum class u16x8 : std::uint16_t
+{
+	count = 8
+};
+enum class u16x9 : std::uint16_t
+{
+	count = 9
+};
+enum class i16x8 : std::int16_t
+{
+	count = 8
+};
+enum class u32x4 : std::uint32_t
+{
+	count = 4
+};
+enum class u32x5 : std::uint32_t
+{
+	count = 5
+};
+enum class i32x4 : std::int32_t
+{
+	count = 4
+};
+enum class i8x16 : std::int8_t
+{
+	count = 16
+};
+enum class u64x3 : std::uint64_t
+{
+	count = 3
+};
 enum class big : int
 {
 	count = 100
@@ -76,8 +118,76 @@ namespace
 	}
 }
 
+namespace
+{
+	// Every fifth element is a negative or huge value of the enum's own type, so signed lanes must stay invalid.
+	template <class R>
+	std::vector<R> PatternWithExtremes(const std::size_t length)
+	{
+		using Underlying = std::underlying_type_t<R>;
+		std::vector<R> out;
+		for (std::size_t i = 0; i < length; ++i)
+		{
+			if ((i % 5) == 4)
+			{
+				if constexpr (std::is_signed_v<Underlying>)
+				{
+					out.push_back(static_cast<R>(static_cast<Underlying>(-1 - static_cast<int>(i % 3))));
+				}
+				else
+				{
+					out.push_back(static_cast<R>(std::numeric_limits<Underlying>::max() - static_cast<Underlying>(i % 3)));
+				}
+				continue;
+			}
+			out.push_back(static_cast<R>(static_cast<Underlying>(i % (whynot::reason_count<R> + 2))));
+		}
+		return out;
+	}
+
+	// Starting 0..15 elements into the buffer, so vector loads see every alignment.
+	template <class R>
+	void CheckAllOffsets(const std::vector<R>& reasons)
+	{
+		for (std::size_t offset = 0; (offset < 16) && (offset <= reasons.size()); ++offset)
+		{
+			whynot::tracker<R> bulk;
+			whynot::tracker<R> loop;
+			bulk.reject_many(reasons.data() + offset, reasons.size() - offset);
+			for (std::size_t i = offset; i < reasons.size(); ++i) { loop.reject(reasons[i]); }
+			CHECK(bulk.snapshot() == loop.snapshot());
+		}
+	}
+
+	template <class R>
+	void CheckExtremes()
+	{
+		for (const std::size_t length : { 0U, 1U, 15U, 16U, 17U, 31U, 254U, 255U, 256U, 4080U, 4081U, 5000U, 70000U })
+		{
+			const auto reasons = PatternWithExtremes<R>(length);
+			CheckManyMatchesLoop(reasons);
+			if (length <= 300)
+			{
+				CheckAllOffsets(reasons);
+			}
+		}
+	}
+}
+
 int main()
 {
+	CheckExtremes<u8x16>();
+	CheckExtremes<u8x17>();
+	CheckExtremes<u16x8>();
+	CheckExtremes<u16x9>();
+	CheckExtremes<i16x8>();
+	CheckExtremes<u32x4>();
+	CheckExtremes<u32x5>();
+	CheckExtremes<i32x4>();
+	CheckExtremes<i8x16>();
+	CheckExtremes<u64x3>();
+	CheckExtremes<signedEnum>();
+
 	// Short lengths cover every remainder of the 4-way unroll; the long ones cross the 255-element byte-chunk edges.
 	std::vector<std::size_t> lengths;
 	for (std::size_t length = 0; length <= 41; ++length) { lengths.push_back(length); }

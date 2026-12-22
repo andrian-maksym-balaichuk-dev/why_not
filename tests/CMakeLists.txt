@@ -22,7 +22,7 @@ whynot_add_test(workers workers.cpp)
 whynot_add_test(multi_tu tu_main.cpp tu_a.cpp tu_b.cpp)
 
 # Every header must compile on its own: one translation unit per header.
-foreach(header tracker report reason_enum snapshot version detail_utf8 detail_format)
+foreach(header tracker report reason_enum snapshot version detail_utf8 detail_format detail_simd_count)
   add_library(whynot_header_${header} OBJECT header_${header}.cpp)
   target_link_libraries(whynot_header_${header} PRIVATE whynot::whynot)
   whynot_configure_target(whynot_header_${header})

@@ -7,9 +7,12 @@
  */
 #pragma once
 
+#include <whynot/detail/simd_count.hpp>
 #include <whynot/reason_enum.hpp>
 #include <whynot/snapshot.hpp>
 #include <whynot/version.hpp>
+
+#include <type_traits>
 
 namespace whynot
 {
@@ -103,15 +106,20 @@ namespace whynot
 		 * @param first Pointer to the first reason; read only during the call and never stored. May be null when
 		 *        count is zero.
 		 * @param count Number of reasons.
-		 * @note Faster than a loop of reject() calls for batches. One-byte enums of up to MaxByteCountedReasons
-		 *       reasons count equal bytes per reason, which the compiler vectorizes; invalid values are
-		 *       count minus the valid total. Other enums of up to MaxStripedReasons reasons count into four
+		 * @note Faster than a loop of reject() calls for batches. Enums 1, 2 or 4 bytes wide whose reasons fit in 16
+		 *       bytes (u8 up to 16 reasons, u16 up to 8, u32 up to 4) use explicit NEON or SSE2 compares; without a
+		 *       SIMD kernel (or with WHYNOT_NO_SIMD) one-byte enums of up to MaxByteCountedReasons reasons use a
+		 *       loop the compiler may vectorize. Invalid values are the count minus the valid total. Other enums of up to MaxStripedReasons reasons count into four
 		 *       independent histograms, which removes the dependency between consecutive increments of the same
 		 *       counter, then fold them in (4 * (reason_count + 1) * 8 bytes of stack). Larger enums use a loop.
 		 */
 		void reject_many(const R* const first, const std::size_t count) noexcept
 		{
-			if constexpr ((sizeof(R) == 1) && (reason_count<R> <= MaxByteCountedReasons))
+			if constexpr (UsesSimd())
+			{
+				RejectSimd(first, count);
+			}
+			else if constexpr ((sizeof(R) == 1) && (reason_count<R> <= MaxByteCountedReasons))
 			{
 				RejectBytes(first, count);
 			}
@@ -155,6 +163,39 @@ namespace whynot
 
 	private:
 		static constexpr std::size_t StripeCount = 4;
+
+		/**
+		 * @brief True when reject_many() takes the explicit SIMD path: a kernel exists for this build, the enum is 1, 2
+		 *        or 4 bytes wide, and all reasons fit in one 16-byte vector's worth (reason_count * sizeof <= 16).
+		 * @note Measured on arm64 against the histogram path: faster up to that limit (u8 up to 16 reasons, u16 up to
+		 *       8, u32 up to 4) and slower or equal beyond it.
+		 */
+		static constexpr bool UsesSimd() noexcept
+		{
+			constexpr std::size_t VectorBytes = 16;
+			return detail::simd::Available && ((sizeof(R) == 1) || (sizeof(R) == 2) || (sizeof(R) == 4)) &&
+			    ((reason_count<R> * sizeof(R)) <= VectorBytes);
+		}
+
+		/**
+		 * @brief Unsigned integer type with the same width as R: negative signed values keep their bit pattern and
+		 *        therefore never equal a valid reason index.
+		 */
+		using Lane =
+		    std::conditional_t<sizeof(R) == 1, std::uint8_t, std::conditional_t<sizeof(R) == 2, std::uint16_t, std::uint32_t>>;
+
+		/**
+		 * @brief Counts an array with explicit NEON or SSE2 compares (see detail/simd_count.hpp).
+		 * @param first Pointer to the first reason.
+		 * @param count Number of reasons.
+		 */
+		void RejectSimd(const R* const first, const std::size_t count) noexcept
+		{
+			const auto valid = detail::simd::CountEqual<Lane, reason_count<R>>(
+			    reinterpret_cast<const Lane*>(first), count, m_state.m_counts.data());
+			m_state.m_invalid += count - valid;
+		}
+
 		static constexpr std::size_t ByteChunk = 255; // largest count an 8-bit accumulator holds exactly
 
 		/**
