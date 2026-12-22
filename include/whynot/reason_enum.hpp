@@ -73,27 +73,18 @@ namespace whynot
 		 * @tparam R A valid reason enum.
 		 * @param reason Any value of R, including the sentinel and values cast from out-of-range integers.
 		 * @return The index, or reason_count<R> when the value is the sentinel, negative or too large.
-		 * @note The range check runs in the enum's own underlying type before any narrowing, so wide or
-		 *       negative values cannot alias a valid index.
+		 * @note The value is widened to uintmax_t, never narrowed, so a wide value cannot alias a valid index, and a
+		 *       negative one becomes a huge unsigned value that fails the same single compare.
 		 */
 		template <class R>
 		constexpr std::size_t IndexOf(const R reason) noexcept
 		{
 			using Underlying = std::underlying_type_t<R>;
 			constexpr auto invalid = reason_count<R>;
-			const auto value = static_cast<Underlying>(reason);
-			if constexpr (std::is_signed_v<Underlying>)
-			{
-				if (value < 0)
-				{
-					return invalid;
-				}
-			}
-			if (static_cast<std::uintmax_t>(value) >= invalid)
-			{
-				return invalid;
-			}
-			return static_cast<std::size_t>(value);
+			// A negative signed value converts to a huge unsigned one, so one unsigned compare rejects it too; this
+			// keeps the check free of the extra branch a separate sign test would add.
+			const auto value = static_cast<std::uintmax_t>(static_cast<Underlying>(reason));
+			return (value < invalid) ? static_cast<std::size_t>(value) : invalid;
 		}
 	} // namespace detail
 

@@ -30,6 +30,16 @@ namespace whynot
 	inline constexpr std::size_t MaxStripedReasons = 64;
 
 	/**
+	 * @brief Largest reason count for which reject() updates every counter with a compare-and-add instead of indexing
+	 *        one counter.
+	 * @note Measured: with a runtime reason, the indexed increment waits on the previous store to the same counter
+	 *       (about 1.1 to 1.7 ns per call on an Apple M4). Comparing against every reason has no such dependency and
+	 *       was 1.5x to 7.7x faster for 2 to 4 reasons on AppleClang and GCC 15; at 5 reasons it tied and at 8 it was
+	 *       slower for uniform input. A constant reason folds to a single add either way.
+	 */
+	inline constexpr std::size_t MaxCompareAllReasons = 4;
+
+	/**
 	 * @brief Largest reason count for which reject_many() on a one-byte enum counts equal bytes (auto-vectorized).
 	 * @note Measured: faster than the stripe histograms up to 8 reasons, much slower at 16.
 	 */
@@ -64,16 +74,29 @@ namespace whynot
 		 * @brief Records one rejected candidate under the rule that rejected it first.
 		 * @param reason The rejecting rule. A value that is not a valid reason (the sentinel, negative or
 		 *        too large) is counted as an invalid rejection; it never indexes out of bounds.
+		 * @note For up to MaxCompareAllReasons reasons every counter is updated with a compare-and-add, which avoids
+		 *       waiting on the previous increment of the same counter; larger enums increment one indexed counter.
 		 */
 		constexpr void reject(const R reason) noexcept
 		{
 			const auto index = detail::IndexOf(reason);
-			if (index >= m_state.m_counts.size())
+			if constexpr (reason_count<R> <= MaxCompareAllReasons)
 			{
-				++m_state.m_invalid;
-				return;
+				for (std::size_t slot = 0; slot < reason_count<R>; ++slot)
+				{
+					m_state.m_counts[slot] += static_cast<std::uint64_t>(index == slot);
+				}
+				m_state.m_invalid += static_cast<std::uint64_t>(index >= reason_count<R>);
 			}
-			++m_state.m_counts[index];
+			else
+			{
+				if (index >= m_state.m_counts.size())
+				{
+					++m_state.m_invalid;
+					return;
+				}
+				++m_state.m_counts[index];
+			}
 		}
 
 		/**
