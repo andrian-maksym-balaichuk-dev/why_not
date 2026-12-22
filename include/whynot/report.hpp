@@ -11,10 +11,13 @@
 #include <whynot/reason_enum.hpp>
 #include <whynot/snapshot.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace whynot
 {
@@ -151,6 +154,80 @@ namespace whynot
 		detail::AppendNumber(out, snap.invalid());
 		out += '\n';
 		return out;
+	}
+
+	/**
+	 * @brief Counters in the Prometheus text exposition format: whynot_rejected_total{reason="..."} per reason in enum
+	 *        order, then whynot_accepted_total and whynot_invalid_total.
+	 * @tparam R Reason enum.
+	 * @tparam E Whether the snapshot is from an enabled tracker; a disabled one reports zeros.
+	 * @param snap Snapshot to report.
+	 * @param labels One label per reason, in enum order (size checked at compile time).
+	 * @return Text ending in "\n". Backslash, double quote and line feed in a label are escaped as the format requires.
+	 * @throws std::invalid_argument when a label is not valid UTF-8.
+	 */
+	template <class R, bool E>
+	[[nodiscard]] std::string to_prometheus(const snapshot<R, E>& snap, const std::array<std::string_view, reason_count<R>>& labels)
+	{
+		detail::RequireUtf8(labels);
+		std::string out = "# TYPE whynot_rejected_total counter\n";
+		for (std::size_t i = 0; i < labels.size(); ++i)
+		{
+			out += "whynot_rejected_total{reason=\"";
+			for (const auto character : labels[i])
+			{
+				if ((character == '\\') || (character == '"'))
+				{
+					out += '\\';
+					out += character;
+				}
+				else if (character == '\n')
+				{
+					out += "\\n";
+				}
+				else
+				{
+					out += character;
+				}
+			}
+			out += "\"} ";
+			detail::AppendNumber(out, snap[static_cast<R>(i)]);
+			out += '\n';
+		}
+		out += "# TYPE whynot_accepted_total counter\nwhynot_accepted_total ";
+		detail::AppendNumber(out, snap.accepted());
+		out += "\n# TYPE whynot_invalid_total counter\nwhynot_invalid_total ";
+		detail::AppendNumber(out, snap.invalid());
+		out += '\n';
+		return out;
+	}
+
+	/**
+	 * @brief The n most frequent rejection reasons.
+	 * @tparam R Reason enum.
+	 * @tparam E Whether the snapshot is from an enabled tracker.
+	 * @param snap Snapshot to read.
+	 * @param n Most entries wanted; fewer are returned when fewer reasons have a non-zero count.
+	 * @return Pairs of reason and count, largest count first; equal counts keep enum order. Allocates; not for the hot path.
+	 */
+	template <class R, bool E>
+	[[nodiscard]] std::vector<std::pair<R, std::uint64_t>> top(const snapshot<R, E>& snap, const std::size_t n)
+	{
+		std::vector<std::pair<R, std::uint64_t>> all;
+		for (std::size_t i = 0; i < reason_count<R>; ++i)
+		{
+			const auto reason = static_cast<R>(i);
+			if (snap[reason] != 0)
+			{
+				all.emplace_back(reason, snap[reason]);
+			}
+		}
+		std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+		if (all.size() > n)
+		{
+			all.resize(n);
+		}
+		return all;
 	}
 
 } // namespace whynot

@@ -158,6 +158,8 @@ std::string csv = whynot::to_csv(s, labels);
 - **Reports that keep every count.** JSON is an array of reason objects with a schema version, so duplicate labels lose
   nothing. Labels are validated as UTF-8 and escaped. Output does not depend on the global locale.
 - **CSV too.** `to_csv` gives one row per reason plus the totals, quoted per RFC 4180.
+- **Prometheus and top-N.** `to_prometheus` writes counters in the text exposition format; `top(snap, n)` returns the
+  most frequent reasons.
 - **Fast in batches.** `reject_many` counts an array of reasons from about 3x to over 50x faster than a loop of `reject()` on small enums, using NEON or SSE2 (measured on arm64 only, see below).
 - **Small.** `(N + 2) * 8` bytes per tracker: N reasons plus accepted and invalid. A two-reason tracker is 32 bytes.
 
@@ -206,7 +208,7 @@ Copy `include/whynot/` into your include path. There is nothing to link.
 
 ```cpp
 #include <whynot/tracker.hpp>  // tracker, snapshot, is_reason_enum_v, reason_count
-#include <whynot/report.hpp>   // to_text, to_json, to_csv (does not include tracker.hpp)
+#include <whynot/report.hpp>   // to_text, to_json, to_csv, to_prometheus, top (does not include tracker.hpp)
 ```
 
 `tracker.hpp` and `report.hpp` are assembled from small headers that each compile on their own: `reason_enum.hpp`,
@@ -241,11 +243,17 @@ invalid value returns zero. `invalid()` is included in `rejected()`.
 std::string to_text(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
 std::string to_json(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
 std::string to_csv(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
+std::string to_prometheus(const snapshot<R, E>&, const std::array<std::string_view, reason_count<R>>& labels);
+std::vector<std::pair<R, std::uint64_t>> top(const snapshot<R, E>&, std::size_t n);
 ```
 
 One label per reason, in enum order; a wrong size does not compile. Labels are copied immediately and must be valid
 UTF-8 (`std::invalid_argument` otherwise). Text shares are of rejections with a valid reason, with one decimal and
 `0.0%` for an empty denominator. `invalid` is shown on its own line.
+
+`to_prometheus` writes `whynot_rejected_total{reason="..."}` per reason, then `whynot_accepted_total` and
+`whynot_invalid_total`; backslash, quote and line feed in labels are escaped. `top` returns up to `n` non-zero reasons,
+largest first, ties in enum order; it allocates, so call it when reporting, not per candidate.
 
 `to_csv` writes RFC 4180 with `\n` line ends: the header `index,label,count`, one row per reason, then the totals as
 rows with an empty index. Labels with a comma, quote, CR or LF are quoted.

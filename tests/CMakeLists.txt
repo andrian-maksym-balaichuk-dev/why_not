@@ -19,6 +19,7 @@ whynot_add_test(bulk bulk.cpp)
 whynot_add_test(buffered buffered.cpp)
 whynot_add_test(report report.cpp)
 whynot_add_test(csv csv.cpp)
+whynot_add_test(extras extras.cpp)
 whynot_add_test(workers workers.cpp)
 whynot_add_test(multi_tu tu_main.cpp tu_a.cpp tu_b.cpp)
 
