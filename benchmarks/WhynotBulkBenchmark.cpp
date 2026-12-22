@@ -33,6 +33,18 @@ enum class reason8 : std::uint8_t
 	h,
 	count
 };
+enum class reason16 : std::uint8_t
+{
+	count = 16
+};
+enum class reason16Wide : std::uint16_t
+{
+	count = 8
+};
+enum class reason32Wide : std::uint32_t
+{
+	count = 4
+};
 
 namespace
 {
@@ -59,7 +71,7 @@ namespace
 	{
 		std::mt19937_64 rng(seed);
 		std::vector<R> out(ElementCount);
-		auto current = R::a;
+		auto current = static_cast<R>(0);
 		for (auto& value : out)
 		{
 			if (!runs || (rng() % 10) == 0)
@@ -163,11 +175,14 @@ int main(int argc, char** argv)
 	csv << "enum,workload,round,variant,ns_per_element\n";
 	std::mt19937_64 orderRng(seed ^ 0x5A5A5A5Au);
 	std::printf(
-	    "whynot_bulk_bench: seed=%llu elements=%zu passes=%d rounds=%d, uint8_t enums\n",
+	    "whynot_bulk_bench: seed=%llu elements=%zu passes=%d rounds=%d, enums of 1, 2 and 4 bytes\n",
 	    static_cast<unsigned long long>(seed), ElementCount, Passes, rounds);
 	std::printf("%-10s %-8s %-12s %9s %9s\n", "enum", "workload", "variant", "median", "IQR");
-	auto ok = RunEnum<reason3>("3 reasons", seed, rounds, orderRng, csv);
-	ok = RunEnum<reason8>("8 reasons", seed, rounds, orderRng, csv) && ok;
+	auto ok = RunEnum<reason3>("u8 x 3", seed, rounds, orderRng, csv);
+	ok = RunEnum<reason8>("u8 x 8", seed, rounds, orderRng, csv) && ok;
+	ok = RunEnum<reason16>("u8 x 16", seed, rounds, orderRng, csv) && ok;
+	ok = RunEnum<reason16Wide>("u16 x 8", seed, rounds, orderRng, csv) && ok;
+	ok = RunEnum<reason32Wide>("u32 x 4", seed, rounds, orderRng, csv) && ok;
 	std::printf("histograms %s\nraw samples: %s\n", ok ? "match" : "MISMATCH", csvPath.c_str());
 	return ok ? 0 : 1;
 }
