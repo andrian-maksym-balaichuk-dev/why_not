@@ -446,6 +446,12 @@ above that for uniform input (clang from 6, GCC at 8), so the cutoff is 4. Along
 compare and the adds are plain bool-to-integer conversions. The constant-reason filter benchmark above is unchanged
 (WhyNot 2.514 vs manual 2.513 ns/candidate on the final run).
 
+### Dashboard
+
+[`docs/dashboard.html`](docs/dashboard.html) is a single offline file. Open it in a browser, paste the output of
+`whynot::to_json` (or open a saved `.json` file) and it shows totals, a sorted bar per reason, and a warning when the
+counts do not add up. It makes no network requests and keeps nothing.
+
 ### Faster single calls on bigger enums: `buffered_tracker`
 
 For 5 or more reasons, a single `reject()` still increments one counter in memory and waits on the previous store to the

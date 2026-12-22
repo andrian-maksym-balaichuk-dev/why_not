@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhyNot dashboard</title>
+<style>
+	:root { --bg:#fff; --fg:#14181f; --mut:#5b6573; --line:#dde2ea; --bar:#2563eb; --acc:#15803d; --inv:#b45309; --card:#f5f7fa; }
+	@media (prefers-color-scheme: dark) { :root { --bg:#0e1116; --fg:#e8ecf2; --mut:#9aa5b4; --line:#262c36; --bar:#6aa1ff; --acc:#4ade80; --inv:#fbbf24; --card:#161b22; } }
+	* { box-sizing:border-box; }
+	body { margin:0; font:15px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+	main { max-width:860px; margin:0 auto; padding:32px 20px 64px; }
+	h1 { margin:0 0 4px; font-size:26px; }
+	p.sub { margin:0 0 20px; color:var(--mut); }
+	textarea { width:100%; height:110px; font:13px ui-monospace,monospace; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:10px; }
+	.row { display:flex; gap:10px; margin:10px 0 24px; flex-wrap:wrap; }
+	button, label.file { font:inherit; padding:7px 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); cursor:pointer; }
+	input[type=file] { display:none; }
+	.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px; }
+	.tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+	.tile b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+	.tile span { color:var(--mut); font-size:13px; }
+	.bar { display:grid; grid-template-columns:150px 1fr 190px; gap:12px; align-items:center; margin:6px 0; }
+	.bar .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+	.bar .track { background:var(--card); border-radius:4px; height:18px; overflow:hidden; }
+	.bar .fill { background:var(--bar); height:100%; min-width:1px; }
+	.bar .val { color:var(--mut); font-variant-numeric:tabular-nums; text-align:right; }
+	.note { margin-top:20px; padding:12px 14px; border-left:3px solid var(--inv); background:var(--card); color:var(--mut); }
+	.err { color:#dc2626; margin:8px 0; }
+</style>
+</head>
+<body>
+<main>
+	<h1>WhyNot dashboard</h1>
+	<p class="sub">Paste the output of <code>whynot::to_json</code> or open a saved file. Nothing leaves your browser.</p>
+	<textarea id="in" spellcheck="false" placeholder='{"schema_version":1,"evaluated":...}'></textarea>
+	<div class="row">
+		<button id="show">Show</button>
+		<label class="file">Open file<input id="file" type="file" accept=".json,application/json"></label>
+		<button id="demo">Demo data</button>
+	</div>
+	<div id="err" class="err"></div>
+	<div id="out"></div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString("en-US");
+const pct = (n, d) => (d === 0 ? "0.00%" : (100 * n / d).toFixed(2) + "%");
+
+function el(tag, cls, text) {
+	const e = document.createElement(tag);
+	if (cls) { e.className = cls; }
+	if (text !== undefined) { e.textContent = text; }
+	return e;
+}
+
+function parse(text) {
+	const j = JSON.parse(text);
+	if (j.schema_version !== 1 || !Array.isArray(j.reasons)) { throw new Error("Not a WhyNot schema_version 1 report."); }
+	for (const k of ["evaluated", "accepted", "rejected", "invalid"]) {
+		if (typeof j[k] !== "number") { throw new Error("Missing number: " + k); }
+	}
+	return j;
+}
+
+function render(j) {
+	const out = $("out");
+	out.replaceChildren();
+	const tiles = el("div", "tiles");
+	for (const [name, value, of] of [["evaluated", j.evaluated, j.evaluated], ["accepted", j.accepted, j.evaluated],
+		["rejected", j.rejected, j.evaluated], ["invalid values", j.invalid, j.rejected]]) {
+		const t = el("div", "tile");
+		t.append(el("b", "", fmt(value)), el("span", "", name === "evaluated" ? name : pct(value, of) + " of " + (name === "invalid values" ? "rejected" : "evaluated") + " \u00b7 " + name));
+		tiles.append(t);
+	}
+	out.append(tiles);
+
+	const max = Math.max(1, ...j.reasons.map((r) => r.count));
+	for (const r of [...j.reasons].sort((a, b) => b.count - a.count)) {
+		const row = el("div", "bar");
+		const track = el("div", "track");
+		const fill = el("div", "fill");
+		fill.style.width = (100 * r.count / max) + "%";
+		track.append(fill);
+		row.append(el("div", "name", r.label), track, el("div", "val", fmt(r.count) + "  (" + pct(r.count, j.rejected) + ")"));
+		row.title = r.label;
+		out.append(row);
+	}
+	const sum = j.reasons.reduce((s, r) => s + r.count, 0);
+	if (sum + j.invalid !== j.rejected) {
+		out.append(el("div", "note", "Counts do not add up: reasons + invalid = " + fmt(sum + j.invalid) + ", rejected = " + fmt(j.rejected) + ". Counters wrap at 2^64, or the JSON was edited."));
+	}
+	out.append(el("div", "note", "A rejection histogram shows the first rule that failed, not every rule that would have failed. Reorder the checks and the bars move."));
+}
+
+function show(text) {
+	$("err").textContent = "";
+	try { render(parse(text)); } catch (e) { $("err").textContent = e.message; $("out").replaceChildren(); }
+}
+
+$("show").onclick = () => show($("in").value);
+$("file").onchange = async (e) => { const f = e.target.files[0]; if (f) { $("in").value = await f.text(); show($("in").value); } };
+$("demo").onclick = () => {
+	$("in").value = '{"schema_version":1,"evaluated":1000000,"accepted":630000,"rejected":370000,"invalid":0,"reasons":[{"index":0,"label":"closed","count":130000},{"index":1,"label":"too_tall","count":240000}]}';
+	show($("in").value);
+};
+</script>
+</body>
+</html>
