@@ -4,6 +4,7 @@ set(WHYNOT_PACKAGE_CMAKE_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/whynot")
 
 install(TARGETS whynot EXPORT whynotTargets)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/include/whynot" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/whynot)
 install(EXPORT whynotTargets NAMESPACE whynot:: DESTINATION ${WHYNOT_PACKAGE_CMAKE_DIR})
 
 write_basic_package_version_file(

@@ -38,7 +38,7 @@ On macOS, Homebrew LLVM 21 can hang under ASan; use `CXX=/usr/bin/clang++` with 
 
 ## Boundaries
 
-- Ask before changing public API, adding a dependency, or choosing a license. No license is chosen yet.
+- Ask before changing public API or adding a dependency. License: MIT (`LICENSE`).
 - The exported name `whynot::whynot` is the contract with consumers.
 - Do not commit, push or release unless asked.
 

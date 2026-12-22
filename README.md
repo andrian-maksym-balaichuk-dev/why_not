@@ -8,7 +8,7 @@ formatting, then turn the counters into a text or JSON report. Header-only C++17
 [Quick start](#quick-start) · [Install](#installation) · [API](#api-overview) · [Threads](#threads) · [Benchmark](#benchmark)
 
 > Status: v0.1.0, local only. Tested with AppleClang 21 on macOS arm64 at C++17, C++20 and C++23. The GitHub Actions
-> workflow for GCC, Clang and MSVC is written but has not run yet. No license has been chosen.
+> workflow for GCC, Clang and MSVC is written but has not run yet. Licensed under MIT.
 
 ## Choose a type
 
@@ -573,4 +573,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). One focused c
 
 ## License
 
-None chosen yet. Add a `LICENSE` file and set the `license` field in `conanfile.py` before publishing.
+MIT, see [LICENSE](LICENSE).

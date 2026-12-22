@@ -9,12 +9,12 @@ class WhynotConan(ConanFile):
     name = "whynot"
     version = "0.1.0"
     package_type = "header-library"
-    # license is intentionally unset: the owner has not chosen one yet.
+    license = "MIT"
     description = "Header-only rejection counter: which rule rejected each candidate."
     topics = ("cpp", "header-only", "filter", "counters")
 
     settings = "os", "arch", "compiler", "build_type"
-    exports_sources = "CMakeLists.txt", "cmake/*", "include/*"
+    exports_sources = "CMakeLists.txt", "cmake/*", "include/*", "LICENSE"
     no_copy_source = True
 
     def layout(self):
@@ -31,6 +31,7 @@ class WhynotConan(ConanFile):
 
     def package(self):
         copy(self, "*.hpp", os.path.join(self.source_folder, "include"), os.path.join(self.package_folder, "include"))
+        copy(self, "LICENSE", self.source_folder, os.path.join(self.package_folder, "licenses"))
 
     def package_info(self):
         self.cpp_info.bindirs = []
