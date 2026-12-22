@@ -1,0 +1,28 @@
+# Apple M4, AppleClang, CMake Release, C++23. One run; compare rows within a table only.
+== Memory (bytes, sizeof)
+  tracker<8 reasons>            80
+  tracker<8 reasons, disabled>  1
+  buffered_tracker<8, 256>      344
+  std::array<uint64_t, 8>       64
+
+== Single thread, ns per element (8 reasons, uniform, 1M elements, median of 15)
+  tracker.reject loop                0.799
+  tracker.reject_many                0.081
+  std::array<uint64_t>[i]++          0.679
+  std::unordered_map<int, uint64_t>  1.857
+  std::map<int, uint64_t>            6.845
+
+== Threads (ns per element, total elements split over the threads, median of 15)
+  threads: 8
+  shared atomic counters (relaxed)   23.239
+  tracker per thread + merge         0.254
+  tracker.reject_many per thread + merge 0.071
+
+== Reporting (ns per call, after counting 1M elements)
+  snapshot()                         0.000
+  to_text                            239.250
+  to_json                            289.542
+  to_csv                             186.583
+  to_prometheus                      169.083
+
+(checksum 15819837000)

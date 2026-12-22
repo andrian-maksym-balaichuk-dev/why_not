@@ -462,6 +462,27 @@ compare and the adds are plain bool-to-integer conversions. The constant-reason 
 `whynot::to_json` (or open a saved `.json` file) and it shows totals, a sorted bar per reason, and a warning when the
 counts do not add up. It makes no network requests and keeps nothing.
 
+### Extra measurements: memory, containers, threads, reports
+
+`whynot_extra_bench` (`benchmarks/WhynotExtraBenchmark.cpp`) measures what the main benchmarks leave out. One run on an
+Apple M4 with AppleClang, 8 one-byte reasons, 1M uniform elements, median of 15; output in
+`benchmarks/results/extra-macos-m4-appleclang.txt`.
+
+| Measurement | Result |
+|---|---|
+| `sizeof(tracker)` for 8 reasons / disabled / `buffered_tracker` (256) | 80 / 1 / 344 bytes |
+| `tracker.reject` loop / `reject_many` | 1.216 / 0.120 ns per element |
+| `std::array<uint64_t>[i]++` / `std::unordered_map` / `std::map` | 1.085 / 1.975 / 6.069 ns per element |
+| 8 threads, one shared array of relaxed atomics | 30.5 ns per element |
+| 8 threads, one `tracker` each then `merge` / with `reject_many` | 0.252 / 0.069 ns per element |
+| `to_text` / `to_json` / `to_csv` / `to_prometheus` (8 reasons) | 239 / 290 / 187 / 183 ns per call |
+
+Reading: sharing one set of atomic counters across threads is about 120 times slower than a tracker per thread, which is
+why the library has no shared counter; reports cost a few hundred nanoseconds, so build them off the hot path. The
+absolute single-thread numbers here differ from the other tables (the same loops compiled to slower code in this
+program, `array[i]++` included), so compare rows inside this table only. Thread numbers depend on core count and the
+scheduler; this run used 8 threads on one machine.
+
 ### Against Boost.Histogram
 
 One comparison, run once on an Apple M4 with Boost 1.87.0 headers: 1M runtime reasons from an 8-reason enum, 4 passes,

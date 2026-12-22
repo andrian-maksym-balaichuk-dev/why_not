@@ -12,6 +12,12 @@ add_executable(whynot_bulk_bench WhynotBulkBenchmark.cpp)
 target_link_libraries(whynot_bulk_bench PRIVATE whynot::whynot)
 whynot_configure_target(whynot_bulk_bench)
 
+add_executable(whynot_extra_bench WhynotExtraBenchmark.cpp)
+target_link_libraries(whynot_extra_bench PRIVATE whynot::whynot)
+whynot_configure_target(whynot_extra_bench)
+find_package(Threads REQUIRED)
+target_link_libraries(whynot_extra_bench PRIVATE Threads::Threads)
+
 # Checksum/histogram equivalence only; timing is never pass/fail.
 if(WHYNOT_BUILD_TESTS AND BUILD_TESTING)
   add_test(NAME bench_smoke COMMAND whynot_bench --smoke --seed 1 --csv ${CMAKE_CURRENT_BINARY_DIR}/smoke.csv)
