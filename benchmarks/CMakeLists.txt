@@ -8,6 +8,10 @@ endif()
 string(STRIP "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE} -std=c++${WHYNOT_CXX_STANDARD}" WHYNOT_BENCH_FLAGS)
 target_compile_definitions(whynot_bench PRIVATE "WHYNOT_BENCH_FLAGS=\"${WHYNOT_BENCH_FLAGS}\"")
 
+add_executable(whynot_bulk_bench WhynotBulkBenchmark.cpp)
+target_link_libraries(whynot_bulk_bench PRIVATE whynot::whynot)
+whynot_configure_target(whynot_bulk_bench)
+
 # Checksum/histogram equivalence only; timing is never pass/fail.
 if(WHYNOT_BUILD_TESTS AND BUILD_TESTING)
   add_test(NAME bench_smoke COMMAND whynot_bench --smoke --seed 1 --csv ${CMAKE_CURRENT_BINARY_DIR}/smoke.csv)

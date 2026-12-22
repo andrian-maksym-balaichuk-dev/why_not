@@ -157,6 +157,7 @@ std::string csv = whynot::to_csv(s, labels);
 - **Reports that keep every count.** JSON is an array of reason objects with a schema version, so duplicate labels lose
   nothing. Labels are validated as UTF-8 and escaped. Output does not depend on the global locale.
 - **CSV too.** `to_csv` gives one row per reason plus the totals, quoted per RFC 4180.
+- **Fast in batches.** `reject_many` counts an array of reasons about 3x faster than a loop of `reject()` on one machine (see below).
 - **Small.** `(N + 2) * 8` bytes per tracker: N reasons plus accepted and invalid. A two-reason tracker is 32 bytes.
 
 ---
@@ -216,6 +217,8 @@ Copy `include/whynot/` into your include path. There is nothing to link.
 |---|---|
 | `accept()` | Records a candidate that passed every rule. |
 | `reject(Reason)` | Records the first rule that failed. An invalid value is counted as an invalid rejection. |
+| `accept_n(n)` / `reject_n(reason, n)` | Same as `n` calls, one add. |
+| `reject_many(const Reason*, count)` | Same as calling `reject` on each element in order, faster for batches. |
 | `snapshot()` | Returns an independent copy of the counters. |
 | `reset()` | Zeroes everything. Safe to repeat. |
 | `merge(snapshot)` | Adds another snapshot's counters. The argument is unchanged. |
@@ -314,7 +317,7 @@ Presets: `cmake --workflow --preset debug|asan|release`. Options:
 The tests run in Release and cover: the contract dataset and its reversed order; empty, all accepted and all rejected;
 overlapping rules; signed, unsigned and huge invalid values; one-reason enums; reset; snapshot independence; merge;
 disabled mode; escaping and duplicate labels; locale independence; invalid UTF-8; two translation units; worker reuse;
-each header compiling alone; and JSON checked by Python's `json` parser (skipped with a warning if Python is missing).
+bulk counting against the per-call path; each header compiling alone; and JSON checked by Python's `json` parser (skipped with a warning if Python is missing).
 
 `tests/alloc.cpp` replaces the global `operator new` and `new[]` (plain, nothrow and aligned) and requires zero calls
 during 5 million varied tracking operations. A positive control proves the detector sees each form first. It does not
@@ -370,6 +373,33 @@ In every run WhyNot and the manual array are within noise of each other. Under R
 identical to the filter-only loop (13 instructions each, compared by hand). With GCC the compiler used one function for
 both, so they are the same code. The shipped `inspect_asm.sh` is written for AppleClang arm64 symbol names and matched
 only part of the x86 functions, so treat it as arm64-only. Real x86 and Linux GCC results are still missing.
+
+### Batches: `reject_many`
+
+When you already hold an array of reasons, `reject_many` counts it into four independent histograms and folds them in,
+which removes the dependency between consecutive increments of the same counter. Same result as a loop of `reject()`,
+including invalid values. [benchmarks/WhynotBulkBenchmark.cpp](benchmarks/WhynotBulkBenchmark.cpp), AppleClang 21,
+Apple M4, `-O3 -std=c++17`, 3-reason `uint8_t` enum, 1M reasons, 31 interleaved rounds, seed 20261222
+([raw output](benchmarks/results/)):
+
+| Input | `reject()` loop | `reject_many` | Speedup |
+|---|---|---|---|
+| uniform random reasons | 1.119 ns/element (IQR 0.018) | 0.363 (IQR 0.002) | 3.1x |
+| 90% repeats, long runs | 1.571 (IQR 0.003) | 0.426 (IQR 0.012) | 3.7x |
+
+An exploratory run (not in the repo) on Apple clang and GCC 15 found `reject_many` faster than the loop in all 24
+configurations it tried, from 1.2x to about 4x, with the smallest gain for 32 reasons. Enums with more than 64 reasons
+use a plain loop so the four stack histograms stay small. Batches much smaller than the 1M tested were not measured:
+each call pays a fixed cost to zero and fold the histograms. Only the benchmark above is reproducible from this repo.
+
+### Per-call variants I tried and rejected
+
+Eight variants of the single `reject()` call were measured on the real filter and on a rejection-heavy loop, with Apple
+clang and GCC 15, two seeds each (exploratory, not in the repo): forced inline with hot/cold attributes, 2- and 4-way
+striped counters, a branchless overflow slot, 32-bit counters with carry, 64-byte alignment and `__restrict`. None beat
+the current code on both compilers; striping and 32-bit counters were slower, and `__restrict` doubled the time under
+clang on the heavy loop. The branchless overflow slot was 19% faster under GCC on long same-reason runs but neutral
+under clang and on the real filter, so it was not adopted.
 
 ### What the hot path compiles to
 
